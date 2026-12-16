@@ -50,7 +50,19 @@
           <section class="control-section image-map-settings" id="imageMapSettings" hidden>
             <div class="section-title"><span class="step-number">MAP</span><h2>画像マップ設定</h2></div>
             <div class="image-map-name" id="imageMapName">画像を読み込んでください</div>
-            <p class="image-map-note">縮尺・角度は画面表示に反映します。GPS座標との位置合わせは行いません。</p>
+            <p class="image-map-note">画像上で実距離がわかる2点を選んで縮尺を校正できます。GPS座標との位置合わせは行いません。</p>
+            <div class="calibration-tools">
+              <button class="camera-action" id="startCalibrationButton" type="button">画像上の2点を指定</button>
+              <p class="calibration-status" id="calibrationStatus" role="status">縮尺は未校正です</p>
+              <label class="field-label" for="calibrationDistanceInput">2点間の実距離</label>
+              <div class="calibration-distance">
+                <input id="calibrationDistanceInput" type="number" min="0.1" step="0.1" placeholder="例: 20" disabled />
+                <span>m</span>
+                <button class="camera-action" id="applyCalibrationButton" type="button" disabled>校正</button>
+              </div>
+              <small class="calibration-result" id="calibrationResult"></small>
+              <small class="calibration-result">縮尺校正後、撮影範囲を実寸に合わせます。設置高さは別途入力してください。</small>
+            </div>
             <div class="slider-control">
               <div class="slider-heading"><label for="imageScaleInput">画像の縮尺</label><output id="imageScaleOutput">1.00 <small>×</small></output></div>
               <input id="imageScaleInput" type="range" min="0.5" max="2.5" step="0.05" value="1" />
@@ -80,23 +92,39 @@
               <div class="range-labels"><span>2 m</span><span>15 m</span></div>
             </div>
             <div class="slider-control">
-              <div class="slider-heading"><label for="fovInput">水平画角</label><output id="fovOutput">90 <small>°</small></output></div>
-              <input id="fovInput" type="range" min="40" max="120" step="1" value="90" />
-              <div class="range-labels"><span>40°</span><span>120°</span></div>
+              <div class="slider-heading"><label for="horizontalFovInput">水平画角</label><output id="horizontalFovOutput">90 <small>°</small></output></div>
+              <input id="horizontalFovInput" type="range" min="10" max="170" step="1" value="90" />
+              <div class="range-labels"><span>10°</span><span>170°</span></div>
             </div>
             <div class="slider-control">
-              <div class="slider-heading"><label for="pitchInput">俯角</label><output id="pitchOutput">45 <small>°</small></output></div>
-              <input id="pitchInput" type="range" min="20" max="75" step="1" value="45" />
-              <div class="range-labels"><span>20°</span><span>75°</span></div>
+              <div class="slider-heading"><label for="verticalFovInput">垂直画角</label><output id="verticalFovOutput">60 <small>°</small></output></div>
+              <input id="verticalFovInput" type="range" min="10" max="120" step="1" value="60" />
+              <div class="range-labels"><span id="verticalFovMinLabel">10°</span><span id="verticalFovMaxLabel">120°</span></div>
             </div>
             <div class="slider-control direction-control">
-              <div class="slider-heading"><label for="headingInput">カメラの向き</label><output id="headingOutput">180 <small>°</small></output></div>
+              <div class="slider-heading"><label for="headingInput">パン角</label><output id="headingOutput">180 <small>°</small></output></div>
               <div class="direction-row">
                 <div class="compass" id="compass"><span class="compass-n">N</span><span class="compass-needle"></span><span class="compass-center"></span></div>
                 <input id="headingInput" type="range" min="0" max="359" step="1" value="180" />
               </div>
               <div class="range-labels"><span>北</span><span>東</span><span>南</span><span>西</span></div>
             </div>
+            <div class="slider-control">
+              <div class="slider-heading"><label for="pitchInput">チルト角</label><output id="pitchOutput">45 <small>°</small></output></div>
+              <input id="pitchInput" type="range" min="20" max="75" step="1" value="45" />
+              <div class="range-labels"><span id="pitchMinLabel">水平から下向き 20°</span><span id="pitchMaxLabel">75°</span></div>
+            </div>
+          </section>
+
+          <section class="control-section camera-profile-section" aria-labelledby="cameraProfileTitle">
+            <div class="section-title"><span class="step-number">図</span><h2 id="cameraProfileTitle">垂直断面図</h2></div>
+            <div class="profile-summary">
+              <span>垂直FoV <b id="profileVerticalFov">60°</b></span>
+              <span>チルト <b id="profileTilt">45°</b></span>
+              <span>パン <b id="profilePan">180°</b></span>
+            </div>
+            <div class="camera-profile-graphic" id="cameraProfileGraphic" role="img" aria-label="カメラから見える範囲の垂直断面図"></div>
+            <p class="profile-note">縦軸: 高さ (m) · 横軸: カメラ直下からの水平距離 (m)</p>
           </section>
 
           <section class="control-section">
@@ -133,7 +161,7 @@
                 <button class="map-source-tab" id="imageSourceButton" type="button" aria-pressed="false">画像マップ</button>
               </div>
               <button class="camera-action map-upload-button" id="uploadMapImageButton" type="button">画像を読み込む</button>
-              <button class="camera-action sample-map-button" id="loadSampleImageButton" type="button" hidden>神戸空港サンプル</button>
+              <button class="camera-action sample-map-button" id="loadSampleImageButton" type="button" hidden>サンプル</button>
               <input id="mapImageInput" type="file" accept="image/*" hidden />
               <span class="source-badge"><span></span><span id="imagerySource">DEMO IMAGERY</span></span>
               <button class="icon-button small" id="locateButton" type="button" title="カメラ位置を中央に表示" aria-label="カメラ位置を中央に表示"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3" /></svg></button>
@@ -158,6 +186,7 @@
                   </div>
                   <div class="uploaded-map-layer" id="uploadedMapLayer" hidden><img id="uploadedMapImage" alt="読み込んだ地図画像" /></div>
                   <div class="camera-overlays" id="cameraOverlays" aria-label="カメラと撮影範囲"></div>
+                  <div class="calibration-markers" id="calibrationMarkers" aria-hidden="true"></div>
                 </div>
                 <div class="google-map" id="aerialMap" aria-label="航空写真地図"></div>
                 <div class="map-coordinate" id="aerialMapCoordinate">35°37′47.3″N&nbsp; 139°47′39.8″E</div>
@@ -172,28 +201,30 @@
               <div class="map-card-header"><div><span class="view-index">VIEW 02</span><h2>カメラ視点</h2></div><span class="map-label"><i class="viewfinder-icon">⌗</i>シミュレーション</span></div>
               <div class="map-viewport preview-viewport" id="previewViewport">
                 <div class="map-fallback preview-fallback" id="previewFallback">
-                  <div class="preview-scene">
-                    <div class="scene-sky"></div>
-                    <div class="scene-horizon"></div>
-                    <div class="scene-buildings"><i></i><i></i><i></i><i></i><i></i></div>
-                    <div class="scene-ground">
-                      <div class="scene-road"></div>
-                      <div class="scene-lot"></div>
-                      <div class="scene-lot-lines"></div>
-                      <div class="scene-cars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                      <div class="scene-trees"><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="preview-scene-frame" id="previewSceneFrame">
+                    <div class="preview-scene" id="previewScene">
+                      <div class="scene-sky"></div>
+                      <div class="scene-horizon"></div>
+                      <div class="scene-buildings"><i></i><i></i><i></i><i></i><i></i></div>
+                      <div class="scene-ground">
+                        <div class="scene-road"></div>
+                        <div class="scene-lot"></div>
+                        <div class="scene-lot-lines"></div>
+                        <div class="scene-cars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                        <div class="scene-trees"><i></i><i></i><i></i><i></i><i></i></div>
+                      </div>
+                      <div class="scene-reticle"></div>
+                      <div class="scene-vignette"></div>
                     </div>
-                    <div class="scene-reticle"></div>
-                    <div class="scene-vignette"></div>
                   </div>
                 </div>
-                <div class="preview-image-map" id="previewImageMap" hidden><img id="previewMapImage" alt="読み込んだ地図画像のカメラ視点" /></div>
+                <div class="preview-image-map" id="previewImageMap" hidden><div class="preview-image-frame" id="previewImageFrame"><img id="previewMapImage" alt="読み込んだ地図画像のカメラ視点" /></div></div>
                 <div class="google-map" id="previewMap" aria-label="カメラ視点の地図"></div>
                 <div class="preview-overlay">
                   <div class="rec-indicator"><i></i> LIVE PREVIEW</div>
-                  <div class="preview-stats"><span id="previewFov">90° FOV</span><b>·</b><span id="previewHeight">6.0 m</span></div>
+                  <div class="preview-stats"><span id="previewFov">H 90° / V 60°</span><b>·</b><span id="previewHeight">6.0 m</span></div>
                   <div class="crosshair"><i></i><i></i></div>
-                  <div class="preview-bottom"><span>俯角 <b id="previewPitch">45°</b></span><span id="previewHeading">方位 180°</span></div>
+                  <div class="preview-bottom"><span>チルト <b id="previewPitch">45°</b></span><span id="previewHeading">パン 180°</span></div>
                 </div>
                 <div class="camera-placeholder"><span id="previewCameraName">CAM 01</span><i></i></div>
               </div>
