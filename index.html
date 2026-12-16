@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#10191c" />
+    <title>ParkScope — 駐車場カメラ画角シミュレーター</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="ParkScope ホーム">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32"><path d="M8 25V7h8.2a6.1 6.1 0 0 1 0 12.2H8m0-6h8" /></svg>
+          </span>
+          <span class="brand-name">PARK<span>SCOPE</span></span>
+        </a>
+        <div class="topbar-center"><span class="live-dot"></span><span id="topStatus">シミュレーション準備完了</span></div>
+        <div class="topbar-right">
+          <span class="project-label">UNTITLED PROJECT</span>
+          <button class="icon-button" id="resetButton" type="button" aria-label="初期設定に戻す" title="初期設定に戻す">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8m0-5v5h5" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="control-panel">
+          <div class="panel-heading">
+            <div class="eyebrow">CAMERA PLANNER <span>01 / 01</span></div>
+            <h1>画角シミュレーター</h1>
+            <p>カメラの設置条件から、駐車場の見え方を確認。</p>
+          </div>
+
+          <section class="control-section location-section">
+            <div class="section-title"><span class="step-number">01</span><h2>設置場所</h2></div>
+            <label class="field-label" for="locationInput">住所・施設名</label>
+            <div class="search-field">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>
+              <input id="locationInput" type="text" value="東京国際展示場" placeholder="住所・施設名を入力" autocomplete="off" />
+              <button id="searchButton" type="button" aria-label="場所を検索"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg></button>
+            </div>
+            <div class="location-meta"><span class="pin-dot"></span><span id="coordinateLabel">35.6298° N, 139.7944° E</span><button id="copyCoords" type="button" title="座標をコピー">コピー</button></div>
+          </section>
+
+          <section class="control-section">
+            <div class="section-title"><span class="step-number">02</span><h2>カメラ設定</h2></div>
+            <div class="slider-control">
+              <div class="slider-heading"><label for="heightInput">設置高さ</label><output id="heightOutput">6.0 <small>m</small></output></div>
+              <input id="heightInput" type="range" min="2" max="15" step="0.5" value="6" />
+              <div class="range-labels"><span>2 m</span><span>15 m</span></div>
+            </div>
+            <div class="slider-control">
+              <div class="slider-heading"><label for="fovInput">水平画角</label><output id="fovOutput">90 <small>°</small></output></div>
+              <input id="fovInput" type="range" min="40" max="120" step="1" value="90" />
+              <div class="range-labels"><span>40°</span><span>120°</span></div>
+            </div>
+            <div class="slider-control">
+              <div class="slider-heading"><label for="pitchInput">俯角</label><output id="pitchOutput">45 <small>°</small></output></div>
+              <input id="pitchInput" type="range" min="20" max="75" step="1" value="45" />
+              <div class="range-labels"><span>20°</span><span>75°</span></div>
+            </div>
+            <div class="slider-control direction-control">
+              <div class="slider-heading"><label for="headingInput">カメラの向き</label><output id="headingOutput">180 <small>°</small></output></div>
+              <div class="direction-row">
+                <div class="compass" id="compass"><span class="compass-n">N</span><span class="compass-needle"></span><span class="compass-center"></span></div>
+                <input id="headingInput" type="range" min="0" max="359" step="1" value="180" />
+              </div>
+              <div class="range-labels"><span>北</span><span>東</span><span>南</span><span>西</span></div>
+            </div>
+          </section>
+
+          <section class="control-section">
+            <div class="section-title"><span class="step-number">03</span><h2>カメラ位置</h2></div>
+            <div class="position-card">
+              <span class="position-icon"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="9" r="2.3" /></svg></span>
+              <div><strong id="placementTitle">API キー設定後に地図上をクリック</strong><small id="placementHint">接続後はマーカーをドラッグして調整できます</small></div>
+              <span class="position-check">✓</span>
+            </div>
+          </section>
+
+          <section class="api-section">
+            <div class="api-heading"><span class="api-indicator" id="apiIndicator"></span><span id="apiStatus">デモマップを表示中</span></div>
+            <button class="api-toggle" id="apiToggle" type="button">Google Maps API キーを設定 <span>＋</span></button>
+            <div class="api-form" id="apiForm" hidden>
+              <label class="visually-hidden" for="apiKeyInput">Google Maps API キー</label>
+              <input id="apiKeyInput" type="password" placeholder="Google Maps API キー" autocomplete="off" />
+              <button id="apiConnect" type="button">接続</button>
+              <p>Maps JavaScript API を有効にしたキーが必要です。キーはこのブラウザー内にのみ保存されます。</p>
+            </div>
+          </section>
+          <div class="panel-footer"><span>PREVIEW IS AN APPROXIMATION</span><span>v1.0</span></div>
+        </aside>
+
+        <section class="workspace" aria-label="カメラ画角プレビュー">
+          <div class="map-toolbar">
+            <div class="view-tabs" role="tablist" aria-label="地図表示">
+              <button class="view-tab active" id="satelliteTab" type="button" role="tab" aria-selected="true"><span class="tab-icon satellite-icon"></span>航空写真</button>
+              <button class="view-tab" id="cameraTab" type="button" role="tab" aria-selected="false"><span class="tab-icon camera-icon"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3" /></svg></span>カメラ視点</button>
+            </div>
+            <div class="map-tools">
+              <span class="source-badge"><span></span><span id="imagerySource">DEMO IMAGERY</span></span>
+              <button class="icon-button small" id="locateButton" type="button" title="カメラ位置を中央に表示" aria-label="カメラ位置を中央に表示"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3" /></svg></button>
+            </div>
+          </div>
+
+          <div class="map-grid">
+            <article class="map-card aerial-card" id="aerialCard">
+              <div class="map-card-header"><div><span class="view-index">VIEW 01</span><h2>航空写真</h2></div><span class="map-label"><i></i>俯瞰</span></div>
+              <div class="map-viewport" id="aerialViewport">
+                <div class="map-fallback aerial-fallback" id="aerialFallback">
+                  <div class="map-art">
+                    <div class="art-water"></div><div class="art-park park-one"></div><div class="art-park park-two"></div>
+                    <div class="art-road road-main"></div><div class="art-road road-side"></div><div class="art-road road-cross"></div>
+                    <div class="art-building building-one"></div><div class="art-building building-two"></div><div class="art-building building-three"></div>
+                    <div class="parking-lot"><div class="parking-lines"></div><div class="parking-island"></div></div>
+                    <div class="art-block block-one"></div><div class="art-block block-two"></div>
+                    <div class="art-label label-one">有明ガーデン</div><div class="art-label label-two">臨海副都心</div>
+                    <div class="map-grid-lines"></div>
+                  </div>
+                </div>
+                <div class="google-map" id="aerialMap" aria-label="航空写真地図"></div>
+                <div class="camera-overlay" id="aerialCameraOverlay" aria-hidden="true">
+                  <div class="coverage-cone"></div><div class="camera-marker"><span>CAM 01</span><i></i></div>
+                </div>
+                <div class="map-coordinate" id="aerialMapCoordinate">35°37′47.3″N&nbsp; 139°47′39.8″E</div>
+                <div class="map-zoom-controls"><button type="button" data-zoom="in" aria-label="拡大">+</button><button type="button" data-zoom="out" aria-label="縮小">−</button></div>
+                <div class="map-compass" id="mapCompass"><span>N</span><i></i></div>
+                <div class="demo-hint" id="demoHint"><span>✦</span> プレビュー用イメージ</div>
+              </div>
+              <div class="map-card-footer"><span><i class="legend-camera"></i>カメラ位置</span><span><i class="legend-fov"></i>撮影範囲</span><span id="coverageLabel">約 12.0 m 幅</span></div>
+            </article>
+
+            <article class="map-card preview-card" id="previewCard">
+              <div class="map-card-header"><div><span class="view-index">VIEW 02</span><h2>カメラ視点</h2></div><span class="map-label"><i class="viewfinder-icon">⌗</i>シミュレーション</span></div>
+              <div class="map-viewport preview-viewport" id="previewViewport">
+                <div class="map-fallback preview-fallback" id="previewFallback">
+                  <div class="preview-scene">
+                    <div class="scene-sky"></div>
+                    <div class="scene-horizon"></div>
+                    <div class="scene-buildings"><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="scene-ground">
+                      <div class="scene-road"></div>
+                      <div class="scene-lot"></div>
+                      <div class="scene-lot-lines"></div>
+                      <div class="scene-cars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                      <div class="scene-trees"><i></i><i></i><i></i><i></i><i></i></div>
+                    </div>
+                    <div class="scene-reticle"></div>
+                    <div class="scene-vignette"></div>
+                  </div>
+                </div>
+                <div class="google-map" id="previewMap" aria-label="カメラ視点の地図"></div>
+                <div class="preview-overlay">
+                  <div class="rec-indicator"><i></i> LIVE PREVIEW</div>
+                  <div class="preview-stats"><span id="previewFov">90° FOV</span><b>·</b><span id="previewHeight">6.0 m</span></div>
+                  <div class="crosshair"><i></i><i></i></div>
+                  <div class="preview-bottom"><span>俯角 <b id="previewPitch">45°</b></span><span id="previewHeading">方位 180°</span></div>
+                </div>
+                <div class="camera-placeholder"><span>CAM 01</span><i></i></div>
+              </div>
+              <div class="map-card-footer"><span><i class="legend-fov"></i>シミュレーション表示</span><span>地図の傾斜・ズームで視点を近似</span></div>
+            </article>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric-card"><span class="metric-icon coverage-icon"><svg viewBox="0 0 24 24"><path d="M4 19 12 5l8 14z" /><path d="M8 16h8" /></svg></span><div><span class="metric-label">撮影範囲の幅</span><strong id="widthMetric">12.0 <small>m</small></strong></div><span class="metric-note">地上面</span></div>
+            <div class="metric-card"><span class="metric-icon distance-icon"><svg viewBox="0 0 24 24"><path d="M4 12h16M4 12l4-4m-4 4 4 4m12-4-4-4m4 4-4 4" /></svg></span><div><span class="metric-label">撮影範囲の奥行</span><strong id="depthMetric">6.0 <small>m</small></strong></div><span class="metric-note">概算</span></div>
+            <div class="metric-card"><span class="metric-icon area-icon"><svg viewBox="0 0 24 24"><path d="M4 7 12 3l8 4v10l-8 4-8-4z" /><path d="m4 7 8 4 8-4m-8 4v10" /></svg></span><div><span class="metric-label">撮影面積</span><strong id="areaMetric">72 <small>m²</small></strong></div><span class="metric-note">概算</span></div>
+            <div class="metric-card quality-card"><span class="metric-icon resolution-icon"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z" /></svg></span><div><span class="metric-label">駐車マスの目安</span><strong id="spacesMetric">約 4 <small>台分</small></strong></div><span class="metric-note">幅2.5m換算</span></div>
+          </div>
+          <p class="disclaimer"><span>ⓘ</span> カメラ視点は設置高さ・画角に基づく地図表示の近似です。実際のレンズ歪み、障害物、地形差は反映されません。</p>
+        </section>
+      </main>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>
