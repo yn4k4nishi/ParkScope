@@ -6,6 +6,12 @@
   const state = {
     mapCenter: { ...defaultLocation },
     mapZoom: 17,
+    mapSource: "satellite",
+    imageScale: 1,
+    imageRotation: 0,
+    mapImageName: "",
+    mapImageObjectUrl: null,
+    imageLoadToken: 0,
     cameras: [{
       id: "camera-1",
       name: "CAM 01",
@@ -35,9 +41,12 @@
     fov: $("fovInput"),
     pitch: $("pitchInput"),
     heading: $("headingInput"),
-    location: $("locationInput")
+    location: $("locationInput"),
+    imageScale: $("imageScaleInput"),
+    imageRotation: $("imageRotationInput")
   };
   const rangeControls = [controls.height, controls.fov, controls.pitch, controls.heading];
+  const imageRangeControls = [controls.imageScale, controls.imageRotation];
 
   function getSelectedCamera() {
     const camera = state.cameras.find((item) => item.id === state.selectedCameraId);
@@ -78,6 +87,102 @@
     input.style.background = `linear-gradient(to right, #c4f06e ${percentage}%, #354547 ${percentage}%)`;
   }
 
+  function updateImageMapGeometry(imageWidth, imageHeight) {
+    const image = $("uploadedMapImage");
+    const width = imageWidth || image.naturalWidth;
+    const height = imageHeight || image.naturalHeight;
+    if (!width || !height) return;
+    const viewport = $("aerialViewport");
+    const fitScale = Math.min(
+      viewport.clientWidth / width,
+      viewport.clientHeight / height
+    );
+    $("mapScene").style.setProperty("--image-width", `${width * fitScale}px`);
+    $("mapScene").style.setProperty("--image-height", `${height * fitScale}px`);
+  }
+
+  function updateImageMapSettings() {
+    $("imageScaleOutput").innerHTML = `${state.imageScale.toFixed(2)} <small>×</small>`;
+    $("imageRotationOutput").innerHTML = `${state.imageRotation} <small>°</small>`;
+    updateRangeFill(controls.imageScale);
+    updateRangeFill(controls.imageRotation);
+    $("mapScene").style.setProperty("--map-scale", state.imageScale);
+    $("mapScene").style.setProperty("--map-rotation", `${state.imageRotation}deg`);
+  }
+
+  function setMapSource(source) {
+    if (source === "image" && !state.mapImageName) {
+      showToast("先に画像ファイルを読み込んでください。");
+      return;
+    }
+    state.mapSource = source;
+    const imageActive = source === "image";
+    const googleActive = state.mapsReady && !imageActive;
+    $("mapScene").hidden = googleActive;
+    $("aerialMap").hidden = !googleActive;
+    $("cameraOverlays").hidden = googleActive;
+    $("aerialFallback").hidden = imageActive || googleActive;
+    $("demoHint").hidden = imageActive || state.mapsReady;
+    $("uploadedMapLayer").hidden = !imageActive;
+    $("previewImageMap").hidden = !imageActive;
+    $("previewMap").hidden = imageActive || !state.mapsReady;
+    $("previewFallback").hidden = imageActive || state.mapsReady;
+    $("imageMapSettings").hidden = !imageActive;
+    $("mapScene").classList.toggle("image-mode", imageActive);
+    $("satelliteSourceButton").classList.toggle("active", !imageActive);
+    $("imageSourceButton").classList.toggle("active", imageActive);
+    $("satelliteSourceButton").setAttribute("aria-pressed", String(!imageActive));
+    $("imageSourceButton").setAttribute("aria-pressed", String(imageActive));
+    $("aerialMapTitle").textContent = imageActive ? "画像マップ" : "航空写真";
+    $("imagerySource").textContent = imageActive
+      ? "CUSTOM IMAGE"
+      : state.mapsReady ? "GOOGLE SATELLITE" : "DEMO IMAGERY";
+    $("imagerySource").parentElement.classList.toggle("connected", googleActive);
+    updateCoordinateLabel();
+    if (imageActive) {
+      updateImageMapGeometry();
+      updateImageMapSettings();
+    } else {
+      $("mapScene").style.transform = "";
+    }
+  }
+
+  function loadMapImage(source, fileName, objectUrl = null) {
+    const requestId = ++state.imageLoadToken;
+    const candidate = new Image();
+    candidate.onload = () => {
+      if (requestId !== state.imageLoadToken) {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        return;
+      }
+      const previousObjectUrl = state.mapImageObjectUrl;
+      state.mapImageObjectUrl = objectUrl;
+      state.mapImageName = fileName;
+      $("imageMapName").textContent = `${fileName} · ${candidate.naturalWidth} × ${candidate.naturalHeight}`;
+      $("uploadedMapImage").src = source;
+      $("previewMapImage").src = source;
+      updateImageMapGeometry(candidate.naturalWidth, candidate.naturalHeight);
+      setMapSource("image");
+      if (previousObjectUrl && previousObjectUrl !== objectUrl) URL.revokeObjectURL(previousObjectUrl);
+    };
+    candidate.onerror = () => {
+      if (requestId !== state.imageLoadToken) return;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      showToast(`画像を読み込めませんでした: ${fileName}`);
+    };
+    candidate.src = source;
+  }
+
+  function loadMapImageFile(file) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showToast("画像ファイルを選択してください。");
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    loadMapImage(objectUrl, file.name, objectUrl);
+  }
+
   function formatCoordinate(value, positive, negative) {
     return `${Math.abs(value).toFixed(4)}° ${value >= 0 ? positive : negative}`;
   }
@@ -93,10 +198,17 @@
 
   function updateCoordinateLabel() {
     const camera = getSelectedCamera();
+    $("placementTitle").textContent = `${camera.name} の位置`;
+    if (state.mapSource === "image") {
+      $("coordinateLabel").textContent = "画像上の相対位置（GPS未設定）";
+      $("aerialMapCoordinate").textContent = "IMAGE MAP · NO GEOREFERENCE";
+      $("copyCoords").disabled = true;
+      return;
+    }
     $("coordinateLabel").textContent =
       `${formatCoordinate(camera.lat, "N", "S")}, ${formatCoordinate(camera.lng, "E", "W")}`;
     $("aerialMapCoordinate").textContent = `${toDms(camera.lat, true)}  ${toDms(camera.lng, false)}`;
-    $("placementTitle").textContent = `${camera.name} の位置`;
+    $("copyCoords").disabled = false;
   }
 
   function destinationPoint(origin, distance, bearing) {
@@ -210,6 +322,8 @@
     $("mapCompass").style.transform = `rotate(${camera.heading - 180}deg)`;
     $("previewFallback").querySelector(".preview-scene").style.transform =
       `rotateX(${Math.max(14, Math.min(42, camera.pitch * 0.6))}deg) rotateZ(${(camera.heading - 180) * 0.025}deg) scale(${1.12 + (camera.height / 15) * 0.12})`;
+    $("previewImageMap").style.setProperty("--preview-image-pitch", `${Math.max(14, Math.min(42, camera.pitch * 0.6))}deg`);
+    $("previewImageMap").style.setProperty("--preview-image-heading", `${(camera.heading - 180) * 0.025}deg`);
     for (const input of rangeControls) updateRangeFill(input);
     updateCoordinateLabel();
     updateCameraOverlayStyles();
@@ -343,17 +457,13 @@
     state.geocoder = new google.maps.Geocoder();
     state.aerialMap.addListener("click", handleMapClick);
     state.mapsReady = true;
-    $("aerialFallback").hidden = true;
-    $("previewFallback").hidden = true;
-    $("cameraOverlays").hidden = true;
     $("demoHint").hidden = true;
     $("apiIndicator").classList.add("connected");
     $("apiStatus").textContent = "Google Maps 接続済み";
     $("placementHint").textContent = "カメラマーカーをドラッグして移動できます";
-    $("imagerySource").textContent = "GOOGLE SATELLITE";
-    $("imagerySource").parentElement.classList.add("connected");
     $("topStatus").textContent = "Google 航空写真でシミュレーション中";
     updateSelectedCameraView();
+    setMapSource(state.mapSource);
     syncGoogleMaps(true);
     window.google.maps.event.addListenerOnce(state.aerialMap, "idle", () => {
       state.mapZoom = state.aerialMap.getZoom() || state.mapZoom;
@@ -413,6 +523,10 @@
     const query = controls.location.value.trim();
     if (!query) {
       showToast("住所や施設名を入力してください。");
+      return;
+    }
+    if (state.mapSource === "image") {
+      showToast("画像マップでは住所検索できません。画像上でカメラをドラッグしてください。");
       return;
     }
     if (!state.mapsReady || !state.geocoder) {
@@ -502,13 +616,24 @@
     const rect = $("aerialViewport").getBoundingClientRect();
     const deltaX = event.clientX - drag.startX;
     const deltaY = event.clientY - drag.startY;
-    camera.demoX = Math.max(3, Math.min(97, drag.startDemoX + (deltaX / rect.width) * 100));
-    camera.demoY = Math.max(4, Math.min(96, drag.startDemoY + (deltaY / rect.height) * 100));
-    const metersPerPixel = (40075016.686 * Math.cos(toRadians(drag.startLat))) / (256 * (2 ** state.mapZoom));
-    camera.lng = drag.startLng + (deltaX * metersPerPixel) /
-      (111319.49 * Math.cos(toRadians(drag.startLat)));
-    camera.lat = drag.startLat - (deltaY * metersPerPixel) / 111319.49;
-    updateCoordinateLabel();
+    let localDeltaX = deltaX;
+    let localDeltaY = deltaY;
+    if (state.mapSource === "image") {
+      const rotation = toRadians(state.imageRotation);
+      localDeltaX = (deltaX * Math.cos(rotation) + deltaY * Math.sin(rotation)) / state.imageScale;
+      localDeltaY = (-deltaX * Math.sin(rotation) + deltaY * Math.cos(rotation)) / state.imageScale;
+    }
+    const overlayWidth = $("cameraOverlays").clientWidth || rect.width;
+    const overlayHeight = $("cameraOverlays").clientHeight || rect.height;
+    camera.demoX = Math.max(3, Math.min(97, drag.startDemoX + (localDeltaX / overlayWidth) * 100));
+    camera.demoY = Math.max(4, Math.min(96, drag.startDemoY + (localDeltaY / overlayHeight) * 100));
+    if (state.mapSource !== "image") {
+      const metersPerPixel = (40075016.686 * Math.cos(toRadians(drag.startLat))) / (256 * (2 ** state.mapZoom));
+      camera.lng = drag.startLng + (localDeltaX * metersPerPixel) /
+        (111319.49 * Math.cos(toRadians(drag.startLat)));
+      camera.lat = drag.startLat - (localDeltaY * metersPerPixel) / 111319.49;
+      updateCoordinateLabel();
+    }
     updateCameraOverlayStyles();
     renderCameraList();
     syncGoogleMaps();
@@ -531,6 +656,32 @@
         updateSelectedCameraView();
       });
     }
+    controls.imageScale.addEventListener("input", () => {
+      state.imageScale = Number(controls.imageScale.value);
+      updateImageMapSettings();
+    });
+    controls.imageRotation.addEventListener("input", () => {
+      state.imageRotation = Number(controls.imageRotation.value);
+      updateImageMapSettings();
+    });
+    $("satelliteSourceButton").addEventListener("click", () => setMapSource("satellite"));
+    $("imageSourceButton").addEventListener("click", () => setMapSource("image"));
+    $("uploadMapImageButton").addEventListener("click", () => $("mapImageInput").click());
+    $("mapImageInput").addEventListener("change", (event) => {
+      const [file] = event.target.files;
+      loadMapImageFile(file);
+      event.target.value = "";
+    });
+    $("loadSampleImageButton").addEventListener("click", () => {
+      loadMapImage("./test/kobe_airport.png", "kobe_airport.png");
+    });
+    $("resetImageView").addEventListener("click", () => {
+      state.imageScale = 1;
+      state.imageRotation = 0;
+      controls.imageScale.value = state.imageScale;
+      controls.imageRotation.value = state.imageRotation;
+      updateImageMapSettings();
+    });
     $("searchButton").addEventListener("click", searchLocation);
     controls.location.addEventListener("keydown", (event) => {
       if (event.key === "Enter") searchLocation();
@@ -564,6 +715,10 @@
       }
     });
     $("locateButton").addEventListener("click", () => {
+      if (state.mapSource === "image") {
+        showToast("画像マップではカメラの座標検索はできません。画像上で位置を調整してください。");
+        return;
+      }
       const camera = getSelectedCamera();
       state.mapCenter = { lat: camera.lat, lng: camera.lng };
       if (state.mapsReady) syncGoogleMaps(true);
@@ -571,8 +726,15 @@
     });
     document.querySelectorAll(".map-zoom-controls button").forEach((button) => {
       button.addEventListener("click", () => {
-        state.mapZoom = Math.max(12, Math.min(21, state.mapZoom + (button.dataset.zoom === "in" ? 1 : -1)));
-        if (state.mapsReady) syncGoogleMaps(true);
+        const zoomDirection = button.dataset.zoom === "in" ? 1 : -1;
+        if (state.mapSource === "image") {
+          state.imageScale = Math.max(0.5, Math.min(2.5, state.imageScale + zoomDirection * 0.1));
+          controls.imageScale.value = state.imageScale;
+          updateImageMapSettings();
+        } else {
+          state.mapZoom = Math.max(12, Math.min(21, state.mapZoom + zoomDirection));
+          if (state.mapsReady) syncGoogleMaps(true);
+        }
       });
     });
     $("satelliteTab").addEventListener("click", () => setActiveTab("satellite"));
@@ -598,6 +760,10 @@
       state.nextCameraNumber = 2;
       state.mapZoom = 17;
       state.mapCenter = { ...defaultLocation };
+      state.imageScale = 1;
+      state.imageRotation = 0;
+      controls.imageScale.value = 1;
+      controls.imageRotation.value = 0;
       controls.location.value = "東京国際展示場";
       renderCameraOverlays();
       updateSelectedCameraView();
@@ -606,8 +772,12 @@
       showToast("初期設定に戻しました。");
     });
     window.addEventListener("resize", () => {
+      updateImageMapGeometry();
       updateCameraOverlayStyles();
       if (state.mapsReady) syncGoogleMaps();
+    });
+    window.addEventListener("beforeunload", () => {
+      if (state.mapImageObjectUrl) URL.revokeObjectURL(state.mapImageObjectUrl);
     });
   }
 
@@ -626,8 +796,10 @@
 
   function start() {
     attachEvents();
+    $("loadSampleImageButton").hidden = !["localhost", "127.0.0.1"].includes(window.location.hostname);
     renderCameraOverlays();
     updateSelectedCameraView();
+    setMapSource(state.mapSource);
     const savedKey = localStorage.getItem("parkscope-google-maps-key");
     if (savedKey) {
       $("apiKeyInput").value = savedKey;
