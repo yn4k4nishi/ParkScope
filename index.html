@@ -31,7 +31,7 @@
       <main class="layout">
         <aside class="control-panel">
           <div class="panel-heading">
-            <div class="eyebrow">CAMERA PLANNER <span>01 / 01</span></div>
+            <div class="eyebrow">CAMERA PLANNER <span id="panelCameraIndex">01 / 01</span></div>
             <h1>画角シミュレーター</h1>
             <p>カメラの設置条件から、駐車場の見え方を確認。</p>
           </div>
@@ -49,6 +49,14 @@
 
           <section class="control-section">
             <div class="section-title"><span class="step-number">02</span><h2>カメラ設定</h2></div>
+            <div class="camera-manager">
+              <span class="camera-count" id="cameraCount">1台</span>
+              <div class="camera-manager-actions">
+                <button class="camera-action add-camera" id="addCameraButton" type="button">＋ カメラ追加</button>
+                <button class="camera-action delete-camera" id="deleteCameraButton" type="button" disabled>削除</button>
+              </div>
+            </div>
+            <div class="camera-list" id="cameraList" role="group" aria-label="カメラ一覧"></div>
             <div class="slider-control">
               <div class="slider-heading"><label for="heightInput">設置高さ</label><output id="heightOutput">6.0 <small>m</small></output></div>
               <input id="heightInput" type="range" min="2" max="15" step="0.5" value="6" />
@@ -78,7 +86,7 @@
             <div class="section-title"><span class="step-number">03</span><h2>カメラ位置</h2></div>
             <div class="position-card">
               <span class="position-icon"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="9" r="2.3" /></svg></span>
-              <div><strong id="placementTitle">API キー設定後に地図上をクリック</strong><small id="placementHint">接続後はマーカーをドラッグして調整できます</small></div>
+              <div><strong id="placementTitle">CAM 01 の位置</strong><small id="placementHint">地図上のマーカーをドラッグして移動</small></div>
               <span class="position-check">✓</span>
             </div>
           </section>
@@ -124,9 +132,7 @@
                   </div>
                 </div>
                 <div class="google-map" id="aerialMap" aria-label="航空写真地図"></div>
-                <div class="camera-overlay" id="aerialCameraOverlay" aria-hidden="true">
-                  <div class="coverage-cone"></div><div class="camera-marker"><span>CAM 01</span><i></i></div>
-                </div>
+                <div class="camera-overlays" id="cameraOverlays" aria-label="カメラと撮影範囲"></div>
                 <div class="map-coordinate" id="aerialMapCoordinate">35°37′47.3″N&nbsp; 139°47′39.8″E</div>
                 <div class="map-zoom-controls"><button type="button" data-zoom="in" aria-label="拡大">+</button><button type="button" data-zoom="out" aria-label="縮小">−</button></div>
                 <div class="map-compass" id="mapCompass"><span>N</span><i></i></div>
@@ -161,7 +167,7 @@
                   <div class="crosshair"><i></i><i></i></div>
                   <div class="preview-bottom"><span>俯角 <b id="previewPitch">45°</b></span><span id="previewHeading">方位 180°</span></div>
                 </div>
-                <div class="camera-placeholder"><span>CAM 01</span><i></i></div>
+                <div class="camera-placeholder"><span id="previewCameraName">CAM 01</span><i></i></div>
               </div>
               <div class="map-card-footer"><span><i class="legend-fov"></i>シミュレーション表示</span><span>地図の傾斜・ズームで視点を近似</span></div>
             </article>

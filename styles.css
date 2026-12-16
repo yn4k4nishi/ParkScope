@@ -43,6 +43,20 @@ h1 { margin: 11px 0 5px; font-size: 18px; font-weight: 600; letter-spacing: .01e
 .section-title { display: flex; align-items: center; gap: 9px; margin-bottom: 15px; }
 .step-number { color: var(--accent); font-family: var(--mono); font-size: 10px; }
 .section-title h2 { margin: 0; font-size: 12px; font-weight: 600; }
+.camera-manager { display: flex; align-items: center; justify-content: space-between; }
+.camera-count { color: #8d9b99; font: 9px var(--mono); }
+.camera-manager-actions { display: flex; gap: 5px; }
+.camera-action { padding: 5px 7px; border: 1px solid #3b4b4c; border-radius: 4px; background: #1b292b; color: #b7c3be; font-size: 9px; }
+.camera-action:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.camera-action.add-camera { border-color: #687c4d; color: var(--accent); }
+.camera-action:disabled { opacity: .38; cursor: not-allowed; }
+.camera-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 8px 0 11px; }
+.camera-choice { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; padding: 7px 8px; border: 1px solid #334245; border-radius: 5px; background: #172326; text-align: left; }
+.camera-choice:hover { border-color: #718276; }
+.camera-choice.active { border-color: var(--camera-color); background: #23302d; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--camera-color) 20%, transparent); }
+.camera-choice-name { display: flex; align-items: center; gap: 5px; color: #d7e0da; font: 9px var(--mono); }
+.camera-choice-name i { width: 7px; height: 7px; border-radius: 50%; background: var(--camera-color); }
+.camera-choice small { color: #859391; font-size: 8px; }
 .field-label { display: block; margin-bottom: 7px; color: #9eabaa; font-size: 10px; }
 .search-field { display: flex; align-items: center; height: 37px; border: 1px solid #334347; border-radius: 6px; background: #101a1d; }
 .search-field > svg { flex: 0 0 auto; width: 15px; margin: 0 9px; fill: none; stroke: #92a19d; stroke-width: 1.6; }
@@ -137,11 +151,16 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .art-label { position: absolute; z-index: 4; color: #e3e3cb; text-shadow: 0 1px 3px #1c2824; font-size: 9px; letter-spacing: .03em; }
 .label-one { top: 13%; left: 37%; }.label-two { bottom: 10%; left: 14%; }
 .map-grid-lines { position: absolute; inset: 0; opacity: .14; background-image: linear-gradient(#e9ead3 1px, transparent 1px), linear-gradient(90deg,#e9ead3 1px,transparent 1px); background-size: 48px 48px; }
-.camera-overlay { position: absolute; z-index: 4; top: 56%; left: 49%; pointer-events: none; }
-.coverage-cone { position: absolute; width: 0; height: 0; left: -95px; top: -154px; border-left: 95px solid transparent; border-right: 95px solid transparent; border-bottom: 155px solid #c4f06e33; filter: drop-shadow(0 0 1px #d6ff8c); transform: rotate(180deg); transform-origin: 50% 100%; clip-path: polygon(50% 100%,0 0,100% 0); }
-.camera-marker { position: absolute; z-index: 2; display: flex; align-items: center; gap: 4px; transform: translate(-50%,-50%); }
-.camera-marker span { order: 2; padding: 3px 5px; border: 1px solid #c4f06e88; border-radius: 3px; background: #14201edb; color: var(--accent); font: 8px var(--mono); letter-spacing: .5px; }
-.camera-marker i { width: 13px; height: 13px; border: 2px solid #17231d; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #c4f06e; }
+.camera-overlays { position: absolute; z-index: 4; inset: 0; overflow: hidden; pointer-events: none; }
+.camera-overlays[hidden] { display: none; }
+.camera-overlay { position: absolute; pointer-events: none; }
+.coverage-cone { position: absolute; width: 0; height: 0; border-left: 50px solid transparent; border-right: 50px solid transparent; border-bottom: 100px solid color-mix(in srgb, var(--camera-color) 22%, transparent); filter: drop-shadow(0 0 1px var(--camera-color)); transform-origin: 50% 100%; clip-path: polygon(50% 100%,0 0,100% 0); }
+.camera-marker { position: absolute; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 0; transform: translate(-50%,-50%); border: 0; background: transparent; color: var(--camera-color); cursor: grab; pointer-events: auto; touch-action: none; }
+.camera-marker:active { cursor: grabbing; }
+.camera-marker:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.camera-marker span { order: 2; padding: 3px 5px; border: 1px solid color-mix(in srgb, var(--camera-color) 65%, transparent); border-radius: 3px; background: #14201edb; color: var(--camera-color); font: 8px var(--mono); letter-spacing: .5px; }
+.camera-marker i { width: 13px; height: 13px; border: 2px solid #17231d; border-radius: 50%; background: var(--camera-color); box-shadow: 0 0 0 2px var(--camera-color); }
+.camera-marker:not(.selected) span { opacity: .8; }
 .map-coordinate { position: absolute; z-index: 4; bottom: 10px; left: 11px; padding: 5px 7px; border-radius: 3px; background: #10191ccf; color: #d3ded7; font: 8px var(--mono); }
 .map-zoom-controls { position: absolute; z-index: 4; right: 10px; bottom: 10px; display: grid; overflow: hidden; border: 1px solid #d5dad3; border-radius: 4px; }
 .map-zoom-controls button { width: 27px; height: 27px; border: 0; background: #f5f6ef; color: #43504b; font-size: 18px; line-height: 1; }

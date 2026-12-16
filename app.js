@@ -2,20 +2,30 @@
   "use strict";
 
   const defaultLocation = { lat: 35.6298, lng: 139.7944 };
+  const cameraColors = ["#c4f06e", "#61d8e6", "#ffb56d", "#ef82b8", "#a996ff", "#f2e66b"];
   const state = {
-    location: { ...defaultLocation },
-    height: 6,
-    fov: 90,
-    pitch: 45,
-    heading: 180,
+    mapCenter: { ...defaultLocation },
     mapZoom: 17,
+    cameras: [{
+      id: "camera-1",
+      name: "CAM 01",
+      lat: defaultLocation.lat,
+      lng: defaultLocation.lng,
+      height: 6,
+      fov: 90,
+      pitch: 45,
+      heading: 180,
+      demoX: 49,
+      demoY: 56
+    }],
+    selectedCameraId: "camera-1",
+    nextCameraNumber: 2,
     mapsReady: false,
     mapsLoading: false,
     aerialMap: null,
     previewMap: null,
-    marker: null,
-    coveragePolygon: null,
     geocoder: null,
+    dragging: null,
     toastTimer: null
   };
 
@@ -27,6 +37,17 @@
     heading: $("headingInput"),
     location: $("locationInput")
   };
+  const rangeControls = [controls.height, controls.fov, controls.pitch, controls.heading];
+
+  function getSelectedCamera() {
+    const camera = state.cameras.find((item) => item.id === state.selectedCameraId);
+    if (!camera) throw new Error(`Selected camera not found: ${state.selectedCameraId}`);
+    return camera;
+  }
+
+  function cameraColor(camera) {
+    return cameraColors[state.cameras.indexOf(camera) % cameraColors.length];
+  }
 
   function showToast(message) {
     const toast = $("toast");
@@ -36,10 +57,14 @@
     state.toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 3200);
   }
 
-  function getMetrics() {
-    const horizontalHalfAngle = toRadians(state.fov / 2);
+  function toRadians(degrees) {
+    return (degrees * Math.PI) / 180;
+  }
+
+  function getMetrics(camera = getSelectedCamera()) {
+    const horizontalHalfAngle = toRadians(camera.fov / 2);
     const verticalHalfAngle = Math.atan(Math.tan(horizontalHalfAngle) * (9 / 16));
-    const centerDistance = state.height / Math.tan(toRadians(state.pitch));
+    const centerDistance = camera.height / Math.tan(toRadians(camera.pitch));
     const width = 2 * centerDistance * Math.tan(horizontalHalfAngle);
     const depth = 2 * centerDistance * Math.tan(verticalHalfAngle);
     const area = width * depth;
@@ -57,12 +82,6 @@
     return `${Math.abs(value).toFixed(4)}° ${value >= 0 ? positive : negative}`;
   }
 
-  function updateCoordinateLabel() {
-    $("coordinateLabel").textContent =
-      `${formatCoordinate(state.location.lat, "N", "S")}, ${formatCoordinate(state.location.lng, "E", "W")}`;
-    $("aerialMapCoordinate").textContent = `${toDms(state.location.lat, true)}  ${toDms(state.location.lng, false)}`;
-  }
-
   function toDms(value, latitude) {
     const abs = Math.abs(value);
     const degrees = Math.floor(abs);
@@ -72,44 +91,12 @@
     return `${degrees}°${String(minutes).padStart(2, "0")}′${String(seconds).padStart(4, "0")}″${direction}`;
   }
 
-  function updateCoverageOverlay() {
-    const { width, depth, area, spaces } = getMetrics();
-    $("heightOutput").innerHTML = `${state.height.toFixed(1)} <small>m</small>`;
-    $("fovOutput").innerHTML = `${state.fov} <small>°</small>`;
-    $("pitchOutput").innerHTML = `${state.pitch} <small>°</small>`;
-    $("headingOutput").innerHTML = `${state.heading} <small>°</small>`;
-    $("previewFov").textContent = `${state.fov}° FOV`;
-    $("previewHeight").textContent = `${state.height.toFixed(1)} m`;
-    $("previewPitch").textContent = `${state.pitch}°`;
-    $("previewHeading").textContent = `方位 ${state.heading}°`;
-    $("widthMetric").innerHTML = `${width.toFixed(1)} <small>m</small>`;
-    $("depthMetric").innerHTML = `${depth.toFixed(1)} <small>m</small>`;
-    $("areaMetric").innerHTML = `${Math.round(area)} <small>m²</small>`;
-    $("spacesMetric").innerHTML = `約 ${spaces} <small>台分</small>`;
-    $("coverageLabel").textContent = `約 ${width.toFixed(1)} m 幅`;
-    $("compass").querySelector(".compass-needle").style.transform = `rotate(${state.heading}deg)`;
-    $("mapCompass").style.transform = `rotate(${state.heading - 180}deg)`;
-
-    const cone = $("aerialCameraOverlay").querySelector(".coverage-cone");
-    const viewport = $("aerialViewport");
-    const pixelWidth = Math.max(56, Math.min(250, width * 9));
-    const pixelDepth = Math.max(55, Math.min(viewport.clientHeight * 0.62, depth * 8));
-    cone.style.borderLeftWidth = `${pixelWidth / 2}px`;
-    cone.style.borderRightWidth = `${pixelWidth / 2}px`;
-    cone.style.borderBottomWidth = `${pixelDepth}px`;
-    cone.style.left = `${-pixelWidth / 2}px`;
-    cone.style.top = `${-pixelDepth}px`;
-    cone.style.transform = `rotate(${state.heading}deg)`;
-    $("aerialCameraOverlay").style.left = "49%";
-    $("aerialCameraOverlay").style.top = "56%";
-    $("previewFallback").querySelector(".preview-scene").style.transform =
-      `rotateX(${Math.max(14, Math.min(42, state.pitch * 0.6))}deg) rotateZ(${(state.heading - 180) * 0.025}deg) scale(${1.12 + (state.height / 15) * 0.12})`;
-    for (const input of Object.values(controls).slice(1)) updateRangeFill(input);
-    syncGoogleMaps();
-  }
-
-  function toRadians(degrees) {
-    return (degrees * Math.PI) / 180;
+  function updateCoordinateLabel() {
+    const camera = getSelectedCamera();
+    $("coordinateLabel").textContent =
+      `${formatCoordinate(camera.lat, "N", "S")}, ${formatCoordinate(camera.lng, "E", "W")}`;
+    $("aerialMapCoordinate").textContent = `${toDms(camera.lat, true)}  ${toDms(camera.lng, false)}`;
+    $("placementTitle").textContent = `${camera.name} の位置`;
   }
 
   function destinationPoint(origin, distance, bearing) {
@@ -129,56 +116,208 @@
     return { lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI };
   }
 
-  function getCoveragePath() {
-    const { depth, centerDistance } = getMetrics();
+  function getCoveragePath(camera) {
+    const { depth, centerDistance } = getMetrics(camera);
     const nearDistance = Math.max(0.1, centerDistance - depth / 2);
     const farDistance = centerDistance + depth / 2;
-    const near = destinationPoint(state.location, nearDistance, state.heading);
-    const far = destinationPoint(state.location, farDistance, state.heading);
-    const nearWidth = 2 * nearDistance * Math.tan(toRadians(state.fov / 2));
-    const farWidth = 2 * farDistance * Math.tan(toRadians(state.fov / 2));
+    const near = destinationPoint(camera, nearDistance, camera.heading);
+    const far = destinationPoint(camera, farDistance, camera.heading);
+    const nearWidth = 2 * nearDistance * Math.tan(toRadians(camera.fov / 2));
+    const farWidth = 2 * farDistance * Math.tan(toRadians(camera.fov / 2));
     return [
-      destinationPoint(near, nearWidth / 2, state.heading - 90),
-      destinationPoint(far, farWidth / 2, state.heading - 90),
-      destinationPoint(far, farWidth / 2, state.heading + 90),
-      destinationPoint(near, nearWidth / 2, state.heading + 90)
+      destinationPoint(near, nearWidth / 2, camera.heading - 90),
+      destinationPoint(far, farWidth / 2, camera.heading - 90),
+      destinationPoint(far, farWidth / 2, camera.heading + 90),
+      destinationPoint(near, nearWidth / 2, camera.heading + 90)
     ];
   }
 
-  function syncGoogleMaps() {
-    if (!state.mapsReady) return;
-    const { width } = getMetrics();
-    const previewWidth = $("previewViewport").clientWidth || 640;
-    const metersPerPixel = width / Math.max(240, previewWidth * 0.85);
-    const mapZoom = Math.max(12, Math.min(21, Math.log2(
-      (40075016.686 * Math.cos(toRadians(state.location.lat))) / (256 * metersPerPixel)
-    )));
-    const previewCenter = destinationPoint(state.location, getMetrics().centerDistance, state.heading);
-
-    state.aerialMap.setCenter(state.location);
-    state.aerialMap.setZoom(state.mapZoom);
-    state.previewMap.setCenter(previewCenter);
-    state.previewMap.setZoom(mapZoom);
-    state.previewMap.setHeading(state.heading);
-    state.previewMap.setTilt(Math.min(67.5, Math.max(0, state.pitch)));
-    state.marker.setPosition(state.location);
-    state.coveragePolygon.setPath(getCoveragePath());
+  function renderCameraList() {
+    const list = $("cameraList");
+    list.innerHTML = state.cameras.map((camera) => {
+      const active = camera.id === state.selectedCameraId;
+      const color = cameraColor(camera);
+      return `<button class="camera-choice${active ? " active" : ""}" type="button" data-camera-id="${camera.id}" aria-pressed="${active}" style="--camera-color:${color}">
+        <span class="camera-choice-name"><i></i>${camera.name}</span>
+        <small>${camera.height.toFixed(1)} m · ${camera.fov}°</small>
+      </button>`;
+    }).join("");
+    $("cameraCount").textContent = `${state.cameras.length}台`;
+    $("deleteCameraButton").disabled = state.cameras.length <= 1;
+    $("panelCameraIndex").textContent =
+      `${String(state.cameras.indexOf(getSelectedCamera()) + 1).padStart(2, "0")} / ${String(state.cameras.length).padStart(2, "0")}`;
   }
 
-  function setLocation(location) {
-    state.location = { lat: location.lat, lng: location.lng };
+  function renderCameraOverlays() {
+    $("cameraOverlays").innerHTML = state.cameras.map((camera) => {
+      const selected = camera.id === state.selectedCameraId;
+      return `<div class="camera-overlay${selected ? " selected" : ""}" data-camera-id="${camera.id}" style="--camera-color:${cameraColor(camera)}">
+        <div class="coverage-cone"></div>
+        <button class="camera-marker${selected ? " selected" : ""}" type="button" data-camera-id="${camera.id}" aria-label="${camera.name}を移動" aria-pressed="${selected}">
+          <span>${camera.name}</span><i></i>
+        </button>
+      </div>`;
+    }).join("");
+    updateCameraOverlayStyles();
+  }
+
+  function updateCameraOverlayStyles() {
+    const viewport = $("aerialViewport");
+    for (const camera of state.cameras) {
+      const overlay = $("cameraOverlays").querySelector(`[data-camera-id="${camera.id}"].camera-overlay`);
+      if (!overlay) continue;
+      const selected = camera.id === state.selectedCameraId;
+      const { width, depth } = getMetrics(camera);
+      const pixelWidth = Math.max(42, Math.min(250, width * 9));
+      const pixelDepth = Math.max(48, Math.min(viewport.clientHeight * 0.62, depth * 8));
+      const cone = overlay.querySelector(".coverage-cone");
+      overlay.style.left = `${camera.demoX}%`;
+      overlay.style.top = `${camera.demoY}%`;
+      overlay.classList.toggle("selected", selected);
+      cone.style.borderLeftWidth = `${pixelWidth / 2}px`;
+      cone.style.borderRightWidth = `${pixelWidth / 2}px`;
+      cone.style.borderBottomWidth = `${pixelDepth}px`;
+      cone.style.left = `${-pixelWidth / 2}px`;
+      cone.style.top = `${-pixelDepth}px`;
+      cone.style.transform = `rotate(${camera.heading}deg)`;
+      overlay.querySelector(".camera-marker").classList.toggle("selected", selected);
+    }
+  }
+
+  function updateSelectedCameraView() {
+    const camera = getSelectedCamera();
+    const { width, depth, area, spaces } = getMetrics(camera);
+
+    controls.height.value = camera.height;
+    controls.fov.value = camera.fov;
+    controls.pitch.value = camera.pitch;
+    controls.heading.value = camera.heading;
+    $("heightOutput").innerHTML = `${camera.height.toFixed(1)} <small>m</small>`;
+    $("fovOutput").innerHTML = `${camera.fov} <small>°</small>`;
+    $("pitchOutput").innerHTML = `${camera.pitch} <small>°</small>`;
+    $("headingOutput").innerHTML = `${camera.heading} <small>°</small>`;
+    $("previewFov").textContent = `${camera.fov}° FOV`;
+    $("previewHeight").textContent = `${camera.height.toFixed(1)} m`;
+    $("previewPitch").textContent = `${camera.pitch}°`;
+    $("previewHeading").textContent = `方位 ${camera.heading}°`;
+    $("previewCameraName").textContent = camera.name;
+    $("widthMetric").innerHTML = `${width.toFixed(1)} <small>m</small>`;
+    $("depthMetric").innerHTML = `${depth.toFixed(1)} <small>m</small>`;
+    $("areaMetric").innerHTML = `${Math.round(area)} <small>m²</small>`;
+    $("spacesMetric").innerHTML = `約 ${spaces} <small>台分</small>`;
+    $("coverageLabel").textContent = `約 ${width.toFixed(1)} m 幅`;
+    $("compass").querySelector(".compass-needle").style.transform = `rotate(${camera.heading}deg)`;
+    $("mapCompass").style.transform = `rotate(${camera.heading - 180}deg)`;
+    $("previewFallback").querySelector(".preview-scene").style.transform =
+      `rotateX(${Math.max(14, Math.min(42, camera.pitch * 0.6))}deg) rotateZ(${(camera.heading - 180) * 0.025}deg) scale(${1.12 + (camera.height / 15) * 0.12})`;
+    for (const input of rangeControls) updateRangeFill(input);
     updateCoordinateLabel();
-    if (state.mapsReady) syncGoogleMaps();
+    updateCameraOverlayStyles();
+    renderCameraList();
+    syncGoogleMaps();
+  }
+
+  function createGoogleCameraObjects(camera) {
+    const color = cameraColor(camera);
+    camera.marker = new google.maps.Marker({
+      map: state.aerialMap,
+      position: camera,
+      draggable: true,
+      title: camera.name,
+      label: { text: camera.name, color: "#14201e", fontSize: "9px", fontWeight: "700" },
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: camera.id === state.selectedCameraId ? 8 : 6,
+        fillColor: color,
+        fillOpacity: 1,
+        strokeColor: "#1d2b24",
+        strokeWeight: 2
+      }
+    });
+    camera.coverage = new google.maps.Polygon({
+      map: state.aerialMap,
+      paths: getCoveragePath(camera),
+      strokeColor: color,
+      strokeOpacity: camera.id === state.selectedCameraId ? 0.95 : 0.55,
+      strokeWeight: camera.id === state.selectedCameraId ? 2 : 1,
+      fillColor: color,
+      fillOpacity: camera.id === state.selectedCameraId ? 0.2 : 0.09,
+      clickable: false
+    });
+    camera.marker.addListener("click", () => selectCamera(camera.id));
+    camera.marker.addListener("dragend", (event) => {
+      if (event.latLng) {
+        camera.lat = event.latLng.lat();
+        camera.lng = event.latLng.lng();
+        selectCamera(camera.id);
+      }
+    });
+  }
+
+  function syncGoogleMaps(center = false) {
+    if (!state.mapsReady) return;
+    if (center) state.aerialMap.panTo(state.mapCenter);
+    state.aerialMap.setZoom(state.mapZoom);
+    const camera = getSelectedCamera();
+    const { width, centerDistance } = getMetrics(camera);
+    const previewWidth = $("previewViewport").clientWidth || 640;
+    const metersPerPixel = width / Math.max(240, previewWidth * 0.85);
+    const previewZoom = Math.max(12, Math.min(21, Math.log2(
+      (40075016.686 * Math.cos(toRadians(camera.lat))) / (256 * metersPerPixel)
+    )));
+    state.previewMap.setCenter(destinationPoint(camera, centerDistance, camera.heading));
+    state.previewMap.setZoom(previewZoom);
+    state.previewMap.setHeading(camera.heading);
+    state.previewMap.setTilt(Math.min(67.5, Math.max(0, camera.pitch)));
+
+    for (const item of state.cameras) {
+      if (!item.marker || !item.coverage) createGoogleCameraObjects(item);
+      const color = cameraColor(item);
+      const selected = item.id === state.selectedCameraId;
+      item.marker.setPosition({ lat: item.lat, lng: item.lng });
+      item.marker.setTitle(item.name);
+      item.marker.setLabel({ text: item.name, color: "#14201e", fontSize: "9px", fontWeight: "700" });
+      item.marker.setIcon({
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: selected ? 8 : 6,
+        fillColor: color,
+        fillOpacity: 1,
+        strokeColor: "#1d2b24",
+        strokeWeight: 2
+      });
+      item.coverage.setPath(getCoveragePath(item));
+      item.coverage.setOptions({
+        strokeColor: color,
+        strokeOpacity: selected ? 0.95 : 0.55,
+        strokeWeight: selected ? 2 : 1,
+        fillColor: color,
+        fillOpacity: selected ? 0.2 : 0.09
+      });
+    }
+  }
+
+  function setCameraLocation(cameraId, location) {
+    const camera = state.cameras.find((item) => item.id === cameraId);
+    if (!camera) return;
+    camera.lat = location.lat;
+    camera.lng = location.lng;
+    if (camera.id === state.selectedCameraId) {
+      updateCoordinateLabel();
+      updateCameraOverlayStyles();
+    }
+    syncGoogleMaps();
   }
 
   function handleMapClick(event) {
-    if (event.latLng) setLocation({ lat: event.latLng.lat(), lng: event.latLng.lng() });
+    if (event.latLng) {
+      setCameraLocation(getSelectedCamera().id, { lat: event.latLng.lat(), lng: event.latLng.lng() });
+    }
   }
 
   function initializeMaps() {
     if (!window.google?.maps || state.mapsReady) return;
     const commonOptions = {
-      center: state.location,
+      center: state.mapCenter,
       zoom: state.mapZoom,
       mapTypeId: "satellite",
       disableDefaultUI: true,
@@ -198,50 +337,24 @@
     state.previewMap = new google.maps.Map($("previewMap"), {
       ...commonOptions,
       zoomControl: false,
-      heading: state.heading,
-      tilt: state.pitch
-    });
-    state.marker = new google.maps.Marker({
-      map: state.aerialMap,
-      position: state.location,
-      draggable: true,
-      title: "カメラ位置",
-      icon: {
-        path: google.maps.SymbolPath.CIRCLE,
-        scale: 7,
-        fillColor: "#c4f06e",
-        fillOpacity: 1,
-        strokeColor: "#1d2b24",
-        strokeWeight: 3
-      }
-    });
-    state.coveragePolygon = new google.maps.Polygon({
-      map: state.aerialMap,
-      paths: getCoveragePath(),
-      strokeColor: "#d8ff8c",
-      strokeOpacity: 0.95,
-      strokeWeight: 2,
-      fillColor: "#c4f06e",
-      fillOpacity: 0.22,
-      clickable: false
+      heading: 180,
+      tilt: 45
     });
     state.geocoder = new google.maps.Geocoder();
     state.aerialMap.addListener("click", handleMapClick);
-    state.marker.addListener("dragend", (event) => {
-      if (event.latLng) setLocation({ lat: event.latLng.lat(), lng: event.latLng.lng() });
-    });
     state.mapsReady = true;
     $("aerialFallback").hidden = true;
     $("previewFallback").hidden = true;
+    $("cameraOverlays").hidden = true;
     $("demoHint").hidden = true;
     $("apiIndicator").classList.add("connected");
     $("apiStatus").textContent = "Google Maps 接続済み";
-    $("placementTitle").textContent = "地図上をクリックして配置";
-    $("placementHint").textContent = "マーカーをドラッグして調整できます";
+    $("placementHint").textContent = "カメラマーカーをドラッグして移動できます";
     $("imagerySource").textContent = "GOOGLE SATELLITE";
     $("imagerySource").parentElement.classList.add("connected");
     $("topStatus").textContent = "Google 航空写真でシミュレーション中";
-    updateCoverageOverlay();
+    updateSelectedCameraView();
+    syncGoogleMaps(true);
     window.google.maps.event.addListenerOnce(state.aerialMap, "idle", () => {
       state.mapZoom = state.aerialMap.getZoom() || state.mapZoom;
     });
@@ -309,9 +422,12 @@
     state.geocoder.geocode({ address: query, language: "ja" }, (results, status) => {
       if (status === "OK" && results?.[0]) {
         const point = results[0].geometry.location;
-        setLocation({ lat: point.lat(), lng: point.lng() });
-        state.aerialMap.setZoom(17);
+        const location = { lat: point.lat(), lng: point.lng() };
+        state.mapCenter = location;
         state.mapZoom = 17;
+        setCameraLocation(getSelectedCamera().id, location);
+        state.aerialMap.setZoom(state.mapZoom);
+        syncGoogleMaps(true);
         $("topStatus").textContent = results[0].formatted_address;
       } else {
         showToast(`場所が見つかりませんでした (${status})。`);
@@ -319,21 +435,116 @@
     });
   }
 
+  function selectCamera(cameraId) {
+    if (!state.cameras.some((camera) => camera.id === cameraId)) return;
+    state.selectedCameraId = cameraId;
+    renderCameraOverlays();
+    updateSelectedCameraView();
+  }
+
+  function addCamera() {
+    const source = getSelectedCamera();
+    const number = state.nextCameraNumber++;
+    const position = destinationPoint(source, 8, source.heading + 90);
+    const camera = {
+      id: `camera-${number}`,
+      name: `CAM ${String(number).padStart(2, "0")}`,
+      lat: position.lat,
+      lng: position.lng,
+      height: source.height,
+      fov: source.fov,
+      pitch: source.pitch,
+      heading: source.heading,
+      demoX: Math.max(8, Math.min(92, source.demoX + 10)),
+      demoY: Math.max(8, Math.min(92, source.demoY + 8))
+    };
+    state.cameras.push(camera);
+    state.selectedCameraId = camera.id;
+    renderCameraOverlays();
+    updateSelectedCameraView();
+  }
+
+  function deleteSelectedCamera() {
+    if (state.cameras.length <= 1) return;
+    const camera = getSelectedCamera();
+    if (camera.marker) camera.marker.setMap(null);
+    if (camera.coverage) camera.coverage.setMap(null);
+    state.cameras = state.cameras.filter((item) => item.id !== camera.id);
+    state.selectedCameraId = state.cameras[0].id;
+    renderCameraOverlays();
+    updateSelectedCameraView();
+  }
+
+  function handleDemoPointerDown(event) {
+    const marker = event.target.closest(".camera-marker");
+    if (!marker || state.mapsReady || event.button !== 0) return;
+    event.preventDefault();
+    const cameraId = marker.dataset.cameraId;
+    const camera = state.cameras.find((item) => item.id === cameraId);
+    if (!camera) return;
+    state.dragging = {
+      cameraId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startLat: camera.lat,
+      startLng: camera.lng,
+      startDemoX: camera.demoX,
+      startDemoY: camera.demoY
+    };
+    selectCamera(cameraId);
+  }
+
+  function handleDemoPointerMove(event) {
+    if (!state.dragging || (event.buttons !== undefined && event.buttons === 0)) return;
+    const drag = state.dragging;
+    const camera = state.cameras.find((item) => item.id === drag.cameraId);
+    if (!camera) return;
+    const rect = $("aerialViewport").getBoundingClientRect();
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+    camera.demoX = Math.max(3, Math.min(97, drag.startDemoX + (deltaX / rect.width) * 100));
+    camera.demoY = Math.max(4, Math.min(96, drag.startDemoY + (deltaY / rect.height) * 100));
+    const metersPerPixel = (40075016.686 * Math.cos(toRadians(drag.startLat))) / (256 * (2 ** state.mapZoom));
+    camera.lng = drag.startLng + (deltaX * metersPerPixel) /
+      (111319.49 * Math.cos(toRadians(drag.startLat)));
+    camera.lat = drag.startLat - (deltaY * metersPerPixel) / 111319.49;
+    updateCoordinateLabel();
+    updateCameraOverlayStyles();
+    renderCameraList();
+    syncGoogleMaps();
+  }
+
+  function finishDemoDrag() {
+    if (!state.dragging) return;
+    state.dragging = null;
+    renderCameraList();
+  }
+
   function attachEvents() {
-    for (const input of Object.values(controls).slice(0, 4)) {
+    for (const input of rangeControls) {
       input.addEventListener("input", () => {
-        const value = Number(input.value);
-        if (input === controls.height) state.height = value;
-        else if (input === controls.fov) state.fov = value;
-        else if (input === controls.pitch) state.pitch = value;
-        else state.heading = value;
-        updateCoverageOverlay();
+        const camera = getSelectedCamera();
+        if (input === controls.height) camera.height = Number(input.value);
+        else if (input === controls.fov) camera.fov = Number(input.value);
+        else if (input === controls.pitch) camera.pitch = Number(input.value);
+        else camera.heading = Number(input.value);
+        updateSelectedCameraView();
       });
     }
     $("searchButton").addEventListener("click", searchLocation);
     controls.location.addEventListener("keydown", (event) => {
       if (event.key === "Enter") searchLocation();
     });
+    $("cameraList").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-camera-id]");
+      if (button) selectCamera(button.dataset.cameraId);
+    });
+    $("addCameraButton").addEventListener("click", addCamera);
+    $("deleteCameraButton").addEventListener("click", deleteSelectedCamera);
+    $("cameraOverlays").addEventListener("pointerdown", handleDemoPointerDown);
+    window.addEventListener("pointermove", handleDemoPointerMove);
+    window.addEventListener("pointerup", finishDemoDrag);
+    window.addEventListener("pointercancel", finishDemoDrag);
     $("apiToggle").addEventListener("click", () => {
       $("apiForm").hidden = !$("apiForm").hidden;
       if (!$("apiForm").hidden) $("apiKeyInput").focus();
@@ -343,7 +554,8 @@
       if (event.key === "Enter") connectGoogleMaps($("apiKeyInput").value);
     });
     $("copyCoords").addEventListener("click", async () => {
-      const coords = `${state.location.lat.toFixed(6)}, ${state.location.lng.toFixed(6)}`;
+      const camera = getSelectedCamera();
+      const coords = `${camera.lat.toFixed(6)}, ${camera.lng.toFixed(6)}`;
       try {
         await navigator.clipboard.writeText(coords);
         showToast("座標をコピーしました。");
@@ -352,36 +564,50 @@
       }
     });
     $("locateButton").addEventListener("click", () => {
-      if (state.mapsReady) state.aerialMap.panTo(state.location);
-      else showToast("カメラ位置は地図の中央に表示されています。");
+      const camera = getSelectedCamera();
+      state.mapCenter = { lat: camera.lat, lng: camera.lng };
+      if (state.mapsReady) syncGoogleMaps(true);
+      else showToast(`${camera.name} は地図上に表示されています。`);
     });
     document.querySelectorAll(".map-zoom-controls button").forEach((button) => {
       button.addEventListener("click", () => {
         state.mapZoom = Math.max(12, Math.min(21, state.mapZoom + (button.dataset.zoom === "in" ? 1 : -1)));
-        if (state.mapsReady) state.aerialMap.setZoom(state.mapZoom);
+        if (state.mapsReady) syncGoogleMaps(true);
       });
     });
     $("satelliteTab").addEventListener("click", () => setActiveTab("satellite"));
     $("cameraTab").addEventListener("click", () => setActiveTab("camera"));
     $("resetButton").addEventListener("click", () => {
-      state.height = 6;
-      state.fov = 90;
-      state.pitch = 45;
-      state.heading = 180;
+      for (const camera of state.cameras) {
+        if (camera.marker) camera.marker.setMap(null);
+        if (camera.coverage) camera.coverage.setMap(null);
+      }
+      state.cameras = [{
+        id: "camera-1",
+        name: "CAM 01",
+        lat: defaultLocation.lat,
+        lng: defaultLocation.lng,
+        height: 6,
+        fov: 90,
+        pitch: 45,
+        heading: 180,
+        demoX: 49,
+        demoY: 56
+      }];
+      state.selectedCameraId = "camera-1";
+      state.nextCameraNumber = 2;
       state.mapZoom = 17;
-      controls.height.value = state.height;
-      controls.fov.value = state.fov;
-      controls.pitch.value = state.pitch;
-      controls.heading.value = state.heading;
+      state.mapCenter = { ...defaultLocation };
       controls.location.value = "東京国際展示場";
-      setLocation(defaultLocation);
+      renderCameraOverlays();
+      updateSelectedCameraView();
+      if (state.mapsReady) syncGoogleMaps(true);
       $("topStatus").textContent = state.mapsReady ? "Google 航空写真でシミュレーション中" : "シミュレーション準備完了";
-      updateCoverageOverlay();
       showToast("初期設定に戻しました。");
     });
     window.addEventListener("resize", () => {
+      updateCameraOverlayStyles();
       if (state.mapsReady) syncGoogleMaps();
-      updateCoverageOverlay();
     });
   }
 
@@ -400,8 +626,8 @@
 
   function start() {
     attachEvents();
-    updateCoordinateLabel();
-    updateCoverageOverlay();
+    renderCameraOverlays();
+    updateSelectedCameraView();
     const savedKey = localStorage.getItem("parkscope-google-maps-key");
     if (savedKey) {
       $("apiKeyInput").value = savedKey;
