@@ -1188,10 +1188,23 @@
     renderCalibrationMarkers();
   }
 
-  function getImageFitScale(width = $("uploadedMapImage").naturalWidth, height = $("uploadedMapImage").naturalHeight) {
+  // The map is hidden (size 0) while the camera view is enlarged; the stalls and the
+  // camera view still need its geometry, so the last measured size is kept.
+  const lastMapViewportSize = { width: 0, height: 0 };
+
+  function getMapViewportSize() {
     const viewport = $("aerialViewport");
-    if (!width || !height || !viewport.clientWidth || !viewport.clientHeight) return 0;
-    return Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
+    if (viewport.clientWidth && viewport.clientHeight) {
+      lastMapViewportSize.width = viewport.clientWidth;
+      lastMapViewportSize.height = viewport.clientHeight;
+    }
+    return lastMapViewportSize;
+  }
+
+  function getImageFitScale(width = $("uploadedMapImage").naturalWidth, height = $("uploadedMapImage").naturalHeight) {
+    const viewport = getMapViewportSize();
+    if (!width || !height || !viewport.width || !viewport.height) return 0;
+    return Math.min(viewport.width / width, viewport.height / height);
   }
 
   // Calibration points joined by a plain line with the entered distance as its label.
@@ -2300,6 +2313,12 @@
     $("cameraTab").classList.toggle("active", cameraFocus);
     $("satelliteTab").setAttribute("aria-selected", String(!cameraFocus));
     $("cameraTab").setAttribute("aria-selected", String(cameraFocus));
+    if (!cameraFocus) {
+      // the window may have been resized while the map was hidden
+      updateImageMapGeometry();
+      updateMapPan();
+      updateCameraOverlayStyles();
+    }
     updatePreviewFrameGeometry(getSelectedCamera());
   }
 
