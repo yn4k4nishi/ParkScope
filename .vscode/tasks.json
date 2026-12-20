@@ -1,0 +1,37 @@
+{
+    // Local HTTP server for the app (ES modules do not load from file://).
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "serve",
+            "type": "shell",
+            "command": "python3 -u -m http.server 4173 --bind 127.0.0.1",
+            "isBackground": true,
+            "presentation": { "reveal": "silent", "panel": "dedicated" },
+            "problemMatcher": {
+                "owner": "parkscope-serve",
+                "pattern": { "regexp": "^__never_matches__$" },
+                "background": {
+                    "activesBegin": true,
+                    "beginsPattern": "^Serving HTTP",
+                    "endsPattern": "^Serving HTTP"
+                }
+            }
+        },
+        {
+            "label": "stop serve",
+            "type": "shell",
+            "command": "echo ${input:terminateServe}",
+            "presentation": { "reveal": "never" },
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "terminateServe",
+            "type": "command",
+            "command": "workbench.action.tasks.terminate",
+            "args": "serve"
+        }
+    ]
+}

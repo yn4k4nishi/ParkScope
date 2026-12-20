@@ -1,0 +1,24 @@
+{
+    // F5: start the local server (tasks.json "serve") and open the app in a browser.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "ParkScope (Chrome)",
+            "url": "http://localhost:4173",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "serve",
+            "postDebugTask": "stop serve"
+        },
+        {
+            "type": "msedge",
+            "request": "launch",
+            "name": "ParkScope (Edge)",
+            "url": "http://localhost:4173",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "serve",
+            "postDebugTask": "stop serve"
+        }
+    ]
+}
