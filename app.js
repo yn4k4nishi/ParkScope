@@ -27,6 +27,9 @@
     stallWidth: 2.5,
     stallDepth: 5,
     roofThreshold: 50,
+    // Worst case for the coverage check (metres): length along the stall depth, width across it.
+    targetCar: { length: 3.4, width: 1.48, height: 1.28 },
+    neighborVan: { length: 4.84, width: 1.88, height: 2.11 },
     focusStall: null,
     cameras: [{
       id: "camera-1",
@@ -513,10 +516,8 @@
     return [stalls[0][0], last[1], last[2], stalls[0][3]];
   }
 
-  // Worst case used for the coverage check: a small car in the stall being judged and a tall van in
-  // every other stall. Sizes in metres (length along the stall depth, width across it).
-  const TARGET_CAR = { length: 3.4, width: 1.48, height: 1.28 };
-  const NEIGHBOR_VAN = { length: 4.84, width: 1.88, height: 2.11 };
+  // Coverage check: the stall being judged holds state.targetCar, every other stall state.neighborVan.
+  const VEHICLE_LIMITS = { length: [1, 12], width: [0.5, 3], height: [0.5, 4] };
   const ROOF_SAMPLES_ACROSS = 6;
   const ROOF_SAMPLES_ALONG = 10;
   const OCCLUDER_SEARCH_RADIUS = 5;
@@ -638,9 +639,9 @@
   function computeRoofVisibility(frame, records) {
     const views = getViewCameras(frame);
     const bases = records.map((record) => getStallBasis(frame, record.corners));
-    const vans = bases.map((basis) => vehicleBox(basis, NEIGHBOR_VAN));
+    const vans = bases.map((basis) => vehicleBox(basis, state.neighborVan));
     records.forEach((record, index) => {
-      const car = vehicleBox(bases[index], TARGET_CAR);
+      const car = vehicleBox(bases[index], state.targetCar);
       const samples = roofSamples(car);
       let best = 0;
       let bestCamera = null;
@@ -1124,10 +1125,10 @@
     // vehicles: the focused stall holds the small car, every other stall a van (worst case)
     const focusIndex = getFocusRecordIndex();
     const bases = state.parkingStalls.map((stall) => getStallBasis(frame, stall.corners));
-    const vans = bases.map((basis) => vehicleBox(basis, NEIGHBOR_VAN));
+    const vans = bases.map((basis) => vehicleBox(basis, state.neighborVan));
     const vehicles = bases.map((basis, index) => ({
       index,
-      box: index === focusIndex ? vehicleBox(basis, TARGET_CAR) : vans[index]
+      box: index === focusIndex ? vehicleBox(basis, state.targetCar) : vans[index]
     }));
     vehicles.sort((a, b) =>
       Math.hypot(b.box.cx - view.pos.x, b.box.cy - view.pos.y) - Math.hypot(a.box.cx - view.pos.x, a.box.cy - view.pos.y));
@@ -1556,7 +1557,7 @@
     $("cameraOverlays").innerHTML = state.cameras.map((camera) => {
       const selected = camera.id === state.selectedCameraId;
       return `<div class="camera-overlay${selected ? " selected" : ""}" data-camera-id="${camera.id}" style="--camera-color:${cameraColor(camera)}">
-        <div class="coverage-cone"></div>
+        <div class="coverage-cone"><svg class="coverage-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon /></svg></div>
         <button class="camera-marker${selected ? " selected" : ""}" type="button" data-camera-id="${camera.id}" aria-label="${camera.name}を移動" aria-pressed="${selected}">
           <span>${camera.name}</span><i></i>
         </button>
@@ -1660,7 +1661,10 @@
       cone.style.height = `${pixelFar}px`;
       cone.style.left = `${-pixelFarWidth / 2}px`;
       cone.style.top = `${-pixelFar}px`;
-      cone.style.clipPath = `polygon(0 0, 100% 0, ${100 - nearInsetX}% ${nearInsetY}%, ${nearInsetX}% ${nearInsetY}%)`;
+      // Outline only (dashed), so the filled stall colours underneath stay readable.
+      const shape = `0,0 100,0 ${100 - nearInsetX},${nearInsetY} ${nearInsetX},${nearInsetY}`;
+      cone.querySelector("polygon").setAttribute("points", shape);
+      cone.dataset.points = shape;
       cone.style.transform = `rotate(${camera.heading}deg)`;
       overlay.querySelector(".camera-marker").classList.toggle("selected", selected);
     }
@@ -1897,6 +1901,19 @@
     });
     $("stallWidthInput").addEventListener("input", updateStallSize);
     $("stallDepthInput").addEventListener("input", updateStallSize);
+    document.querySelectorAll("[data-vehicle]").forEach((input) => {
+      input.addEventListener("input", () => {
+        const vehicle = input.dataset.vehicle === "target" ? state.targetCar : state.neighborVan;
+        const dimension = input.dataset.dimension;
+        const [minimum, maximum] = VEHICLE_LIMITS[dimension];
+        const value = Number(input.value);
+        const valid = input.value !== "" && value >= minimum && value <= maximum;
+        input.classList.toggle("invalid", !valid);
+        if (!valid) return;
+        vehicle[dimension] = value;
+        refreshParking();
+      });
+    });
     $("roofThresholdInput").addEventListener("input", () => {
       const value = Number($("roofThresholdInput").value);
       if (!(value >= 1 && value <= 100)) return;
@@ -1951,6 +1968,13 @@
       state.selectedParkingRowId = null;
       setParkingDrawMode(false);
       state.focusStall = null;
+      state.targetCar = { length: 3.4, width: 1.48, height: 1.28 };
+      state.neighborVan = { length: 4.84, width: 1.88, height: 2.11 };
+      document.querySelectorAll("[data-vehicle]").forEach((input) => {
+        const vehicle = input.dataset.vehicle === "target" ? state.targetCar : state.neighborVan;
+        input.value = vehicle[input.dataset.dimension].toFixed(2);
+        input.classList.remove("invalid");
+      });
       state.imageScale = 1;
       state.demoScale = 1;
       state.imageRotation = 0;

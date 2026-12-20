@@ -185,9 +185,9 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .camera-overlays[hidden] { display: none; }
 .parking-layer { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .parking-layer .stall { stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.parking-layer .stall.full { fill: #c4f06e40; stroke: #c4f06e; }
-.parking-layer .stall.partial { fill: #ffb56d40; stroke: #ffb56d; }
-.parking-layer .stall.none { fill: #ef6b6b33; stroke: #ef6b6b; }
+.parking-layer .stall.full { fill: #b6e85a80; stroke: #c4f06e; }
+.parking-layer .stall.partial { fill: #ffb56d88; stroke: #ffb56d; }
+.parking-layer .stall.none { fill: #ef6b6b80; stroke: #ef6b6b; }
 .parking-layer .stall-target { fill: none; stroke: #f4c542; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .parking-layer .row-hit { fill: transparent; stroke: transparent; stroke-width: 10; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
 .parking-layer .row-outline { fill: none; stroke: #ffffff; stroke-width: 2; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
@@ -205,6 +205,19 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .parking-threshold { grid-template-columns: 1fr; margin-top: 8px; }
 .parking-threshold input { flex: 0 0 64px; }
 .parking-focus { display: block; margin-top: 7px; color: #c9d4cd; font-size: 9px; line-height: 1.5; }
+.vehicle-dimensions { margin-top: 10px; padding: 8px; border: 1px solid #2f3f42; border-radius: 6px; background: #162124; }
+.vehicle-dimensions-title { margin-bottom: 6px; color: #b7c3be; font-size: 9px; }
+.vehicle-dimensions-title small { color: #7e8d8d; }
+.vehicle-row { display: grid; grid-template-columns: 1.25fr repeat(3, 1fr); align-items: end; gap: 5px; }
+.vehicle-row + .vehicle-row { margin-top: 6px; }
+.vehicle-name { padding-bottom: 7px; color: #c9d4cd; font-size: 9px; white-space: nowrap; }
+.vehicle-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
+.vehicle-swatch.target { background: #f4c542; }
+.vehicle-swatch.neighbor { background: #dee2e0; }
+.vehicle-row label { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: #7e8d8d; font-size: 8px; }
+.vehicle-row input { width: 100%; min-width: 0; height: 25px; padding: 0 5px; border: 1px solid #354548; border-radius: 4px; outline: none; background: #10191c; font-size: 10px; }
+.vehicle-row input:focus { border-color: #91b552; }
+.vehicle-row input.invalid { border-color: #ef6b6b; }
 .parking-hint { display: block; margin-top: 8px; color: #7e8d8d; font-size: 8px; line-height: 1.6; }
 .parking-summary { margin-top: 10px; padding: 9px; border: 1px solid #344347; border-radius: 6px; background: #192528; }
 .parking-summary[hidden] { display: none; }
@@ -221,7 +234,11 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .calibration-markers { position: absolute; z-index: 5; inset: 0; pointer-events: none; }
 .calibration-point { position: absolute; display: grid; width: 22px; height: 22px; place-items: center; transform: translate(-50%,-50%); border: 2px solid #fff; border-radius: 50%; background: #e97950; box-shadow: 0 0 0 2px #17231d; color: #fff; font: 10px var(--mono); }
 .camera-overlay { position: absolute; pointer-events: none; }
-.coverage-cone { position: absolute; background: color-mix(in srgb, var(--camera-color) 22%, transparent); filter: drop-shadow(0 0 1px var(--camera-color)); transform-origin: 50% 100%; }
+.coverage-cone { position: absolute; transform-origin: 50% 100%; }
+.coverage-shape { display: block; width: 100%; height: 100%; overflow: visible; }
+.coverage-shape polygon { fill: color-mix(in srgb, var(--camera-color) 6%, transparent); stroke: var(--camera-color); stroke-width: 1.5; stroke-dasharray: 7 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 1.5px #0b1214); }
+.camera-overlay.selected .coverage-shape polygon { stroke-width: 2.2; }
+.camera-overlay:not(.selected) .coverage-shape polygon { stroke-opacity: .65; }
 .camera-marker { position: absolute; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 0; transform: translate(-50%,-50%) scale(var(--marker-scale, 1)); border: 0; background: transparent; color: var(--camera-color); cursor: grab; pointer-events: auto; touch-action: none; }
 .camera-marker:active { cursor: grabbing; }
 .camera-marker:focus-visible { outline: 2px solid white; outline-offset: 3px; }
@@ -236,9 +253,10 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .demo-hint { position: absolute; z-index: 4; top: 10px; left: 10px; padding: 5px 7px; border: 1px solid #dce5d266; border-radius: 3px; background: #1b2926d9; color: #d6dfd4; font-size: 8px; }
 .demo-hint span { color: var(--accent); }
 .map-card-footer { display: flex; min-height: 35px; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; color: #8e9b99; font-size: 8px; }
-.map-card-footer > span:first-child { display: flex; align-items: center; gap: 5px; }
+.map-card-footer > span { display: flex; align-items: center; gap: 5px; }
 .legend-camera { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.legend-fov { width: 11px; height: 7px; border: 1px solid #c4f06e; background: #c4f06335; }
+.legend-fov { width: 11px; height: 7px; border: 1px dashed #c4f06e; background: #c4f06e10; }
+.legend-stall { width: 9px; height: 7px; border: 1px solid #c4f06e; background: #c4f06e55; }
 .preview-viewport { background: #56685e; }
 .preview-fallback { overflow: hidden; background: #1d2a2b; }
 .preview-scene { position: absolute; inset: 0; overflow: hidden; background: #68785b; }
