@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ParkScope demo aerial generator</title>
+    <style>
+      body { margin: 16px; background: #1d2a2b; color: #e6eee6; font: 13px sans-serif; }
+      canvas { max-width: 100%; border: 1px solid #46584d; }
+    </style>
+  </head>
+  <body>
+    <p>
+      ParkScope のプレビュー用航空写真 (<code>assets/demo-aerial.jpg</code>) を生成します。
+      縮尺は <b>0.08 m/px</b>（1600 × 1000 px = 128 × 80 m、上が北）です。
+      <button id="download" type="button">JPEG を保存</button>
+    </p>
+    <canvas id="canvas"></canvas>
+    <script>
+      "use strict";
+
+      const METERS_PER_PIXEL = 0.08;
+      const WIDTH_M = 128;
+      const HEIGHT_M = 80;
+      const PX = 1 / METERS_PER_PIXEL;
+
+      // Deterministic PRNG so the generated image is reproducible.
+      function mulberry32(seed) {
+        return () => {
+          seed |= 0;
+          seed = (seed + 0x6d2b79f5) | 0;
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const random = mulberry32(20261220);
+      const between = (min, max) => min + (max - min) * random();
+
+      const canvas = document.getElementById("canvas");
+      canvas.width = Math.round(WIDTH_M * PX);
+      canvas.height = Math.round(HEIGHT_M * PX);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(PX, PX); // draw in metres
+
+      function rect(x, y, w, h, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, h);
+      }
+
+      function speckle(x, y, w, h, count, colors, size) {
+        for (let i = 0; i < count; i += 1) {
+          ctx.fillStyle = colors[Math.floor(random() * colors.length)];
+          const s = between(size * 0.5, size * 1.5);
+          ctx.fillRect(x + random() * w, y + random() * h, s, s);
+        }
+      }
+
+      function grass(x, y, w, h) {
+        rect(x, y, w, h, "#5f7a45");
+        speckle(x, y, w, h, w * h * 6, ["#56703e", "#6a854d", "#4f6939", "#738c55"], 0.25);
+      }
+
+      function asphalt(x, y, w, h, base = "#5d6062") {
+        rect(x, y, w, h, base);
+        speckle(x, y, w, h, w * h * 14, ["#575a5c", "#636668", "#4f5254", "#6a6c6d"], 0.12);
+      }
+
+      function tree(x, y, radius) {
+        // shadow towards the north-west (sun in the south-east)
+        ctx.fillStyle = "rgba(20, 28, 18, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(x - radius * 0.35, y - radius * 0.3, radius * 1.05, radius * 0.95, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (let i = 0; i < 7; i += 1) {
+          const angle = random() * Math.PI * 2;
+          const offset = radius * between(0.1, 0.45);
+          const r = radius * between(0.5, 0.75);
+          const cx = x + Math.cos(angle) * offset;
+          const cy = y + Math.sin(angle) * offset;
+          const gradient = ctx.createRadialGradient(cx + r * 0.3, cy + r * 0.3, r * 0.1, cx, cy, r);
+          gradient.addColorStop(0, "#6f9150");
+          gradient.addColorStop(0.6, "#4d6d36");
+          gradient.addColorStop(1, "#3a5428");
+          ctx.fillStyle = gradient;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function line(x1, y1, x2, y2, width, color, dash = []) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const CAR_COLORS = [
+        ["#e9ecec", 0.27], ["#c3c7ca", 0.17], ["#2b2e33", 0.16], ["#7c8187", 0.12],
+        ["#2f4a73", 0.08], ["#8e2a2a", 0.06], ["#5a6b4c", 0.03], ["#c8b48a", 0.04],
+        ["#1f2a3a", 0.04], ["#d9d2c4", 0.03]
+      ];
+
+      function pickCarColor() {
+        let value = random();
+        for (const [color, weight] of CAR_COLORS) {
+          value -= weight;
+          if (value <= 0) return color;
+        }
+        return CAR_COLORS[0][0];
+      }
+
+      function shade(hex, amount) {
+        const n = parseInt(hex.slice(1), 16);
+        const channel = (shift) => Math.max(0, Math.min(255, Math.round(((n >> shift) & 255) * amount)));
+        return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
+      }
+
+      function roundedRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      // A car centred at (cx, cy); facingUp: front of the car points north.
+      function car(cx, cy, facingUp) {
+        const length = between(4.2, 4.8);
+        const width = between(1.7, 1.85);
+        const color = pickCarColor();
+        const x = cx - width / 2;
+        const y = cy - length / 2;
+        ctx.fillStyle = "rgba(15, 18, 20, 0.45)";
+        roundedRect(x - 0.25, y - 0.2, width + 0.15, length + 0.1, 0.45);
+        ctx.fill();
+        ctx.fillStyle = color;
+        roundedRect(x, y, width, length, 0.45);
+        ctx.fill();
+        const front = facingUp ? y : y + length;
+        const dir = facingUp ? 1 : -1;
+        // bonnet / boot shading
+        ctx.fillStyle = shade(color, 0.9);
+        ctx.fillRect(x + 0.12, front + dir * 0.15 - (facingUp ? 0 : 1.0), width - 0.24, 1.0);
+        // windscreen, roof, rear window
+        const windscreenStart = front + dir * 1.15;
+        const roofStart = windscreenStart + dir * 0.7;
+        const roofLength = length * 0.36;
+        const glass = "#1c2328";
+        ctx.fillStyle = glass;
+        ctx.fillRect(x + 0.18, Math.min(windscreenStart, windscreenStart + dir * 0.7), width - 0.36, 0.7);
+        ctx.fillStyle = shade(color, 1.07);
+        ctx.fillRect(x + 0.22, Math.min(roofStart, roofStart + dir * roofLength), width - 0.44, roofLength);
+        ctx.fillStyle = glass;
+        const rearStart = roofStart + dir * roofLength;
+        ctx.fillRect(x + 0.22, Math.min(rearStart, rearStart + dir * 0.45), width - 0.44, 0.45);
+        // side windows
+        ctx.fillStyle = "rgba(28, 35, 40, 0.75)";
+        const sideTop = Math.min(windscreenStart, rearStart + dir * 0.45);
+        const sideLength = Math.abs(rearStart + dir * 0.45 - windscreenStart);
+        ctx.fillRect(x + 0.1, sideTop, 0.1, sideLength);
+        ctx.fillRect(x + width - 0.2, sideTop, 0.1, sideLength);
+      }
+
+      // ---- base ground ----
+      grass(0, 0, WIDTH_M, HEIGHT_M);
+
+      // ---- road along the north edge ----
+      rect(0, 3.6, WIDTH_M, 0.4, "#b9b6aa");
+      asphalt(0, 4, WIDTH_M, 10, "#555859");
+      line(0, 4.4, WIDTH_M, 4.4, 0.15, "#e8e6dc");
+      line(0, 13.6, WIDTH_M, 13.6, 0.15, "#e8e6dc");
+      line(0, 9, WIDTH_M, 9, 0.15, "#e8e6dc", [3, 3]);
+      rect(0, 14, WIDTH_M, 0.3, "#c2bfb3");
+      rect(0, 14.3, WIDTH_M, 2.7, "#a9a69a");
+      speckle(0, 14.3, WIDTH_M, 2.7, 1500, ["#a19e92", "#b1aea2"], 0.12);
+      for (let x = 0; x < WIDTH_M; x += 1.5) line(x, 14.3, x, 17, 0.03, "#8f8c80");
+      for (let x = 3; x < WIDTH_M; x += 9) tree(x + between(-0.6, 0.6), between(1.4, 2.2), between(1.6, 2.1));
+      // a few cars on the road
+      for (let x = 6; x < WIDTH_M; x += between(14, 30)) {
+        ctx.save();
+        ctx.translate(x, random() < 0.5 ? 6.7 : 11.3);
+        ctx.rotate(Math.PI / 2);
+        car(0, 0, random() < 0.5);
+        ctx.restore();
+      }
+
+      // ---- parking lot ----
+      const LOT = { x: 6, y: 17, w: 116, h: 57 };
+      asphalt(LOT.x, LOT.y, LOT.w, LOT.h);
+      // curb around the lot
+      ctx.strokeStyle = "#c7c3b6";
+      ctx.lineWidth = 0.3;
+      ctx.strokeRect(LOT.x, LOT.y, LOT.w, LOT.h);
+
+      const STALL_W = 2.5;
+      const STALL_D = 5;
+      const AISLE = 6.5;
+      const LINE = "#e6e3d6";
+      const stallCount = Math.floor(LOT.w / STALL_W);
+      const islandEvery = 15;
+
+      // rows: [top y, facing up (car front to the north = row below an aisle)]
+      const rows = [];
+      let y = LOT.y + AISLE;
+      while (y + STALL_D * 2 <= LOT.y + LOT.h - AISLE + 0.01) {
+        rows.push({ y, frontUp: true });           // front faces the aisle above
+        rows.push({ y: y + STALL_D, frontUp: false }); // front faces the aisle below
+        y += STALL_D * 2 + AISLE;
+      }
+
+      const islandTrees = [];
+      for (const row of rows) {
+        for (let i = 0; i < stallCount; i += 1) {
+          const x = LOT.x + i * STALL_W;
+          const isIsland = i % islandEvery === islandEvery - 1;
+          if (isIsland) {
+            if (row.frontUp) {
+              grass(x + 0.15, row.y + 0.6, STALL_W - 0.3, STALL_D * 2 - 1.2);
+              ctx.strokeStyle = "#c7c3b6";
+              ctx.lineWidth = 0.15;
+              ctx.strokeRect(x + 0.15, row.y + 0.6, STALL_W - 0.3, STALL_D * 2 - 1.2);
+              islandTrees.push([x + STALL_W / 2, row.y + STALL_D]);
+            }
+            continue;
+          }
+          line(x, row.y, x, row.y + STALL_D, 0.12, LINE);
+          line(x + STALL_W, row.y, x + STALL_W, row.y + STALL_D, 0.12, LINE);
+          const accessible = row === rows[0] && i < 2;
+          if (accessible) {
+            rect(x + 0.1, row.y + 0.1, STALL_W - 0.2, STALL_D - 0.2, "#3f6fa8");
+          }
+          // oil stain in the middle of the stall
+          ctx.fillStyle = "rgba(30, 32, 34, 0.18)";
+          ctx.beginPath();
+          ctx.ellipse(x + STALL_W / 2, row.y + STALL_D / 2, 0.55, 1.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (random() < (accessible ? 0.3 : 0.72)) {
+            const cx = x + STALL_W / 2 + between(-0.15, 0.15);
+            const cy = row.y + STALL_D / 2 + (row.frontUp ? -0.15 : 0.15) + between(-0.1, 0.1);
+            car(cx, cy, row.frontUp);
+          }
+        }
+        // back line between back-to-back rows
+        if (!row.frontUp) line(LOT.x, row.y, LOT.x + stallCount * STALL_W, row.y, 0.12, LINE);
+      }
+
+      // island trees are drawn last so their crowns overhang the neighbouring cars
+      for (const [x, yTree] of islandTrees) tree(x, yTree, 2.1);
+
+      // aisle arrows
+      function arrow(x, yCenter, pointsRight) {
+        ctx.save();
+        ctx.translate(x, yCenter);
+        if (!pointsRight) ctx.scale(-1, 1);
+        ctx.fillStyle = "rgba(230, 227, 214, 0.85)";
+        ctx.beginPath();
+        ctx.moveTo(-1.8, -0.25); ctx.lineTo(0.6, -0.25); ctx.lineTo(0.6, -0.65);
+        ctx.lineTo(1.8, 0); ctx.lineTo(0.6, 0.65); ctx.lineTo(0.6, 0.25); ctx.lineTo(-1.8, 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      const aisleCenters = [LOT.y + AISLE / 2];
+      for (let i = 1; i < rows.length; i += 2) aisleCenters.push(rows[i].y + STALL_D + AISLE / 2);
+      aisleCenters.forEach((center, index) => {
+        for (let x = LOT.x + 12; x < LOT.x + LOT.w - 6; x += 24) arrow(x, center, index % 2 === 0);
+      });
+
+      // entrance from the road with a crosswalk
+      const ENTRANCE_X = 60;
+      asphalt(ENTRANCE_X, 14, 8, 3.2, "#5a5d5f");
+      for (let x = ENTRANCE_X + 0.4; x < ENTRANCE_X + 8; x += 0.9) rect(x, 14.4, 0.45, 2.4, "#e6e3d6");
+
+      // ---- west, east and south green belts ----
+      rect(0, 17, 6, 63, "#5f7a45");
+      grass(0, 17, 6, 63);
+      rect(2.2, 17, 1.6, 63, "#b4b0a3");
+      for (let y2 = 20; y2 < 78; y2 += 8) tree(between(0.6, 1.2), y2, between(1.2, 1.6));
+      grass(122, 17, 6, 63);
+      for (let y2 = 21; y2 < 78; y2 += 7) tree(125 + between(-0.6, 0.6), y2, between(1.5, 2));
+      rect(6, 74.3, 116, 2, "#a9a69a");
+      speckle(6, 74.3, 116, 2, 1000, ["#a19e92", "#b1aea2"], 0.12);
+      for (let x = 10; x < 122; x += 10) tree(x + between(-1, 1), 78.2, between(1.4, 1.9));
+
+      // light poles (with long shadows) along the back-to-back lines
+      for (let i = 1; i < rows.length; i += 2) {
+        for (let x = LOT.x + 18.75; x < LOT.x + LOT.w; x += 37.5) {
+          line(x, rows[i].y, x - 3.2, rows[i].y - 2.4, 0.18, "rgba(15, 18, 20, 0.3)");
+          ctx.fillStyle = "#d8d6cc";
+          ctx.beginPath();
+          ctx.arc(x, rows[i].y, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      document.getElementById("download").addEventListener("click", () => {
+        const link = document.createElement("a");
+        link.download = "demo-aerial.jpg";
+        link.href = canvas.toDataURL("image/jpeg", 0.9);
+        link.click();
+      });
+      window.demoAerialReady = true;
+    </script>
+  </body>
+</html>
