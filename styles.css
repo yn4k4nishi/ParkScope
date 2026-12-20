@@ -188,6 +188,7 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .parking-layer .stall.full { fill: #c4f06e40; stroke: #c4f06e; }
 .parking-layer .stall.partial { fill: #ffb56d40; stroke: #ffb56d; }
 .parking-layer .stall.none { fill: #ef6b6b33; stroke: #ef6b6b; }
+.parking-layer .stall-target { fill: none; stroke: #f4c542; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .parking-layer .row-hit { fill: transparent; stroke: transparent; stroke-width: 10; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
 .parking-layer .row-outline { fill: none; stroke: #ffffff; stroke-width: 2; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
 .parking-layer .row-front { stroke: #ffffffcc; stroke-width: 2; vector-effect: non-scaling-stroke; }
@@ -201,6 +202,9 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .parking-dimensions input { flex: 1 1 auto; width: 0; min-width: 0; height: 27px; padding: 0 6px; border: 1px solid #354548; border-radius: 4px; outline: none; background: #10191c; font-size: 10px; }
 .parking-dimensions input:focus { border-color: #91b552; }
 .parking-dimensions span { white-space: nowrap; }
+.parking-threshold { grid-template-columns: 1fr; margin-top: 8px; }
+.parking-threshold input { flex: 0 0 64px; }
+.parking-focus { display: block; margin-top: 7px; color: #c9d4cd; font-size: 9px; line-height: 1.5; }
 .parking-hint { display: block; margin-top: 8px; color: #7e8d8d; font-size: 8px; line-height: 1.6; }
 .parking-summary { margin-top: 10px; padding: 9px; border: 1px solid #344347; border-radius: 6px; background: #192528; }
 .parking-summary[hidden] { display: none; }

@@ -134,14 +134,19 @@
               <label><span>枠の幅</span><input id="stallWidthInput" type="number" min="1" max="10" step="0.1" value="2.5" /><small>m</small></label>
               <label><span>枠の奥行</span><input id="stallDepthInput" type="number" min="1" max="20" step="0.1" value="5.0" /><small>m</small></label>
             </div>
+            <div class="parking-dimensions parking-threshold">
+              <label><span>判定しきい値（天井が映る割合）</span><input id="roofThresholdInput" type="number" min="1" max="100" step="1" value="50" /><small>%</small></label>
+            </div>
+            <small class="parking-hint">判定条件: 対象の枠に小型車（3.40 × 1.48 m、高さ 1.28 m）、ほかのすべての枠に大型ワンボックス車（4.84 × 1.88 m、高さ 2.11 m）が止まっているとき、小型車の天井が何%映るか（最もよく映るカメラの値）。</small>
             <small class="parking-hint" id="parkingHint">「列を描く」を押し、航空写真上で列の始点から終点までドラッグします。枠は描いた線の右側に並びます。選択した列は Ctrl+C / Ctrl+V でコピー・貼り付けできます（カーソル位置、または隣に貼り付け）。</small>
             <div class="parking-summary" id="parkingSummary" hidden>
               <div class="parking-rate"><strong id="parkingCoverageRate">0%</strong><span id="parkingCoverageCount">0 / 0 枠が全体に映る</span></div>
               <div class="parking-legend">
-                <span><i class="stall-full"></i>全体 <b id="parkingFullCount">0</b></span>
-                <span><i class="stall-partial"></i>一部 <b id="parkingPartialCount">0</b></span>
-                <span><i class="stall-none"></i>範囲外 <b id="parkingNoneCount">0</b></span>
+                <span><i class="stall-full"></i>OK <b id="parkingFullCount">0</b></span>
+                <span><i class="stall-partial"></i>不足 <b id="parkingPartialCount">0</b></span>
+                <span><i class="stall-none"></i>映らない <b id="parkingNoneCount">0</b></span>
               </div>
+              <small class="parking-focus" id="parkingFocus"></small>
             </div>
           </section>
 

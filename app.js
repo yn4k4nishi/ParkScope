@@ -26,6 +26,8 @@
     lastMapPointer: null,
     stallWidth: 2.5,
     stallDepth: 5,
+    roofThreshold: 50,
+    focusStall: null,
     cameras: [{
       id: "camera-1",
       name: "CAM 01",
@@ -470,24 +472,6 @@
     return boxToSource(frame, { x: (camera.demoX / 100) * frame.boxWidth, y: (camera.demoY / 100) * frame.boxHeight });
   }
 
-  // Inverse of projectImageToGround: ground point (x right, y forward, metres) to normalized image coordinates.
-  function projectGroundToImage(geometry, x, y) {
-    const { sinP, cosP, tanH, tanV, height } = geometry;
-    const depth = y * cosP + height * sinP;
-    if (depth <= 1e-6) return null;
-    return { sx: x / (depth * tanH), sy: (y * sinP - height * cosP) / (depth * tanV), depth };
-  }
-
-  // Source-image point to the camera's ground frame in metres.
-  function sourceToCameraGround(frame, cameraPoint, heading, point) {
-    const dx = (point.x - cameraPoint.x) * frame.metersPerSourcePixel;
-    const dy = (point.y - cameraPoint.y) * frame.metersPerSourcePixel;
-    return {
-      x: dx * Math.cos(heading) + dy * Math.sin(heading),
-      y: dx * Math.sin(heading) - dy * Math.cos(heading)
-    };
-  }
-
   function getRowCorners(row, frame) {
     const dx = row.end.x - row.start.x;
     const dy = row.end.y - row.start.y;
@@ -529,36 +513,169 @@
     return [stalls[0][0], last[1], last[2], stalls[0][3]];
   }
 
-  const COVERAGE_SAMPLES = 5;
+  // Worst case used for the coverage check: a small car in the stall being judged and a tall van in
+  // every other stall. Sizes in metres (length along the stall depth, width across it).
+  const TARGET_CAR = { length: 3.4, width: 1.48, height: 1.28 };
+  const NEIGHBOR_VAN = { length: 4.84, width: 1.88, height: 2.11 };
+  const ROOF_SAMPLES_ACROSS = 6;
+  const ROOF_SAMPLES_ALONG = 10;
+  const OCCLUDER_SEARCH_RADIUS = 5;
 
-  // A stall is "full" when every sample point is seen by at least one camera, "partial" when some are.
-  function computeStallStatuses(frame, stalls) {
-    const cameras = state.cameras.map((camera) => ({
-      point: cameraSourcePoint(frame, camera),
-      heading: toRadians(camera.heading),
-      geometry: getCameraGeometry(camera)
-    }));
-    return stalls.map((corners) => {
-      let covered = 0;
-      for (let i = 0; i < COVERAGE_SAMPLES; i += 1) {
-        const u = (i + 0.5) / COVERAGE_SAMPLES;
-        for (let j = 0; j < COVERAGE_SAMPLES; j += 1) {
-          const v = (j + 0.5) / COVERAGE_SAMPLES;
-          const point = {
-            x: (1 - v) * ((1 - u) * corners[0].x + u * corners[1].x) + v * ((1 - u) * corners[3].x + u * corners[2].x),
-            y: (1 - v) * ((1 - u) * corners[0].y + u * corners[1].y) + v * ((1 - u) * corners[3].y + u * corners[2].y)
-          };
-          const seen = cameras.some((camera) => {
-            const ground = sourceToCameraGround(frame, camera.point, camera.heading, point);
-            const image = projectGroundToImage(camera.geometry, ground.x, ground.y);
-            return image && Math.abs(image.sx) <= 1 && Math.abs(image.sy) <= 1;
-          });
-          if (seen) covered += 1;
+  // Stall axes in world metres (x east / y south of the source image): u along the row, v towards the back.
+  function getStallBasis(frame, corners) {
+    const m = frame.metersPerSourcePixel;
+    const ux = corners[1].x - corners[0].x;
+    const uy = corners[1].y - corners[0].y;
+    const vx = corners[3].x - corners[0].x;
+    const vy = corners[3].y - corners[0].y;
+    const widthPx = Math.hypot(ux, uy) || 1;
+    const depthPx = Math.hypot(vx, vy) || 1;
+    return {
+      cx: ((corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4) * m,
+      cy: ((corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4) * m,
+      ux: ux / widthPx, uy: uy / widthPx,
+      vx: vx / depthPx, vy: vy / depthPx
+    };
+  }
+
+  function vehicleBox(basis, vehicle) {
+    return { ...basis, halfW: vehicle.width / 2, halfL: vehicle.length / 2, height: vehicle.height };
+  }
+
+  function boxPoint(box, across, along, z) {
+    return { x: box.cx + box.ux * across + box.vx * along, y: box.cy + box.uy * across + box.vy * along, z };
+  }
+
+  function roofSamples(box) {
+    const samples = [];
+    for (let i = 0; i < ROOF_SAMPLES_ACROSS; i += 1) {
+      for (let j = 0; j < ROOF_SAMPLES_ALONG; j += 1) {
+        samples.push(boxPoint(
+          box,
+          ((i + 0.5) / ROOF_SAMPLES_ACROSS - 0.5) * 2 * box.halfW,
+          ((j + 0.5) / ROOF_SAMPLES_ALONG - 0.5) * 2 * box.halfL,
+          box.height
+        ));
+      }
+    }
+    return samples;
+  }
+
+  // Slab test: does the segment start→end (excluding its end point) pass through the box?
+  function segmentHitsBox(start, end, box) {
+    const ox = start.x - box.cx;
+    const oy = start.y - box.cy;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const origin = [ox * box.ux + oy * box.uy, ox * box.vx + oy * box.vy, start.z - box.height / 2];
+    const direction = [dx * box.ux + dy * box.uy, dx * box.vx + dy * box.vy, end.z - start.z];
+    const half = [box.halfW, box.halfL, box.height / 2];
+    let near = 0;
+    let far = 1 - 1e-4;
+    for (let axis = 0; axis < 3; axis += 1) {
+      if (Math.abs(direction[axis]) < 1e-9) {
+        if (Math.abs(origin[axis]) > half[axis]) return false;
+        continue;
+      }
+      let t0 = (-half[axis] - origin[axis]) / direction[axis];
+      let t1 = (half[axis] - origin[axis]) / direction[axis];
+      if (t0 > t1) [t0, t1] = [t1, t0];
+      near = Math.max(near, t0);
+      far = Math.min(far, t1);
+      if (near > far) return false;
+    }
+    return true;
+  }
+
+  function distanceToSegment2D(point, start, end) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy || 1;
+    const t = clamp(((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared, 0, 1);
+    return Math.hypot(point.x - (start.x + dx * t), point.y - (start.y + dy * t));
+  }
+
+  function getViewCameras(frame) {
+    return state.cameras.map((camera) => {
+      const point = cameraSourcePoint(frame, camera);
+      const heading = toRadians(camera.heading);
+      return {
+        camera,
+        ...getCameraGeometry(camera),
+        pos: { x: point.x * frame.metersPerSourcePixel, y: point.y * frame.metersPerSourcePixel, z: camera.height },
+        sinHeading: Math.sin(heading),
+        cosHeading: Math.cos(heading)
+      };
+    });
+  }
+
+  // World point (metres, z up) to camera space: x right, y up, z forward (depth).
+  function worldToCamera(view, point) {
+    const dx = point.x - view.pos.x;
+    const dy = point.y - view.pos.y;
+    const right = dx * view.cosHeading + dy * view.sinHeading;
+    const forward = dx * view.sinHeading - dy * view.cosHeading;
+    const up = point.z - view.pos.z;
+    return { x: right, y: forward * view.sinP + up * view.cosP, z: forward * view.cosP - up * view.sinP };
+  }
+
+  function isInView(view, point) {
+    const c = worldToCamera(view, point);
+    return c.z > 1e-6 && Math.abs(c.x / (c.z * view.tanH)) <= 1 && Math.abs(c.y / (c.z * view.tanV)) <= 1;
+  }
+
+  function findOccluders(view, target, boxes, targetIndex) {
+    const end = { x: target.cx, y: target.cy };
+    return boxes.filter((box, index) =>
+      index !== targetIndex && distanceToSegment2D({ x: box.cx, y: box.cy }, view.pos, end) < OCCLUDER_SEARCH_RADIUS);
+  }
+
+  function isRoofPointVisible(view, point, occluders) {
+    return isInView(view, point) && !occluders.some((box) => segmentHitsBox(view.pos, point, box));
+  }
+
+  // For each stall: share of the small car's roof seen by the best camera, with vans everywhere else.
+  function computeRoofVisibility(frame, records) {
+    const views = getViewCameras(frame);
+    const bases = records.map((record) => getStallBasis(frame, record.corners));
+    const vans = bases.map((basis) => vehicleBox(basis, NEIGHBOR_VAN));
+    records.forEach((record, index) => {
+      const car = vehicleBox(bases[index], TARGET_CAR);
+      const samples = roofSamples(car);
+      let best = 0;
+      let bestCamera = null;
+      for (const view of views) {
+        const occluders = findOccluders(view, car, vans, index);
+        const visible = samples.filter((point) => isRoofPointVisible(view, point, occluders)).length;
+        const ratio = visible / samples.length;
+        if (ratio > best) {
+          best = ratio;
+          bestCamera = view.camera;
         }
       }
-      const total = COVERAGE_SAMPLES * COVERAGE_SAMPLES;
-      return covered === total ? "full" : covered > 0 ? "partial" : "none";
+      record.ratio = best;
+      record.bestCameraName = bestCamera?.name || null;
+      record.status = best * 100 >= state.roofThreshold - 1e-9 ? "full" : best > 0 ? "partial" : "none";
     });
+  }
+
+  function isPointInQuad(point, corners) {
+    let sign = 0;
+    for (let index = 0; index < 4; index += 1) {
+      const a = corners[index];
+      const b = corners[(index + 1) % 4];
+      const cross = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+      if (Math.abs(cross) < 1e-9) continue;
+      if (sign === 0) sign = Math.sign(cross);
+      else if (Math.sign(cross) !== sign) return false;
+    }
+    return true;
+  }
+
+  function getFocusRecordIndex() {
+    const focus = state.focusStall;
+    if (!focus) return -1;
+    return state.parkingStalls.findIndex((record) => record.rowId === focus.rowId && record.indexInRow === focus.index);
   }
 
   function getSelectedParkingRow() {
@@ -584,11 +701,13 @@
     const rows = state.parkingRows.filter((row) => row.source === frame.key);
     const stallRecords = [];
     for (const row of rows) {
-      for (const corners of getRowStalls(row, frame)) stallRecords.push({ rowId: row.id, corners });
+      getRowStalls(row, frame).forEach((corners, indexInRow) => stallRecords.push({ rowId: row.id, indexInRow, corners }));
     }
-    const statuses = computeStallStatuses(frame, stallRecords.map((record) => record.corners));
-    stallRecords.forEach((record, index) => { record.status = statuses[index]; });
+    computeRoofVisibility(frame, stallRecords);
+    const statuses = stallRecords.map((record) => record.status);
     state.parkingStalls = stallRecords;
+    const focusIndex = getFocusRecordIndex();
+    if (state.focusStall && focusIndex < 0) state.focusStall = null;
 
     let markup = stallRecords.map((record) =>
       `<polygon class="stall ${record.status}" points="${polygonPoints(frame, record.corners)}" />`).join("");
@@ -596,6 +715,9 @@
       const outline = getRowOutline(row, frame);
       if (!outline) continue;
       markup += `<polygon class="row-hit" data-row-id="${row.id}" points="${polygonPoints(frame, outline)}" />`;
+    }
+    if (focusIndex >= 0) {
+      markup += `<polygon class="stall-target" points="${polygonPoints(frame, stallRecords[focusIndex].corners)}" />`;
     }
     const selected = getSelectedParkingRow();
     if (selected && selected.source === frame.key) {
@@ -626,10 +748,20 @@
     const rate = total ? Math.round((full / total) * 100) : 0;
     $("parkingSummary").hidden = total === 0;
     $("parkingCoverageRate").textContent = `${rate}%`;
-    $("parkingCoverageCount").textContent = `${full} / ${total} 枠が全体に映る`;
+    $("parkingCoverageCount").textContent = `${full} / ${total} 枠で天井が ${state.roofThreshold}% 以上映る`;
     $("parkingFullCount").textContent = full;
     $("parkingPartialCount").textContent = partial;
     $("parkingNoneCount").textContent = total - full - partial;
+    const focusIndex = getFocusRecordIndex();
+    const focusInfo = $("parkingFocus");
+    if (focusIndex >= 0) {
+      const record = state.parkingStalls[focusIndex];
+      const rowLabel = record.rowId.replace("row-", "列");
+      const cameraText = record.bestCameraName ? `（${record.bestCameraName}）` : "";
+      focusInfo.textContent = `注目枠: ${rowLabel} の ${record.indexInRow + 1} 番目 · 天井 ${Math.round(record.ratio * 100)}% 映る${cameraText}`;
+    } else {
+      focusInfo.textContent = "枠をクリックすると注目枠になり、カメラ視点でその枠に小型車を置いた様子を表示します。";
+    }
     const selected = getSelectedParkingRow();
     const hasRows = state.parkingRows.length > 0;
     $("flipParkingRowButton").disabled = !selected;
@@ -638,7 +770,7 @@
     if (total) {
       $("spacesLabel").textContent = "駐車枠カバー率";
       $("spacesMetric").innerHTML = `${rate}<small>%</small> <small>${full}/${total}枠</small>`;
-      $("spacesNote").textContent = "全体が映る枠";
+      $("spacesNote").textContent = `天井${state.roofThreshold}%以上`;
     } else {
       const { spaces } = getMetrics(getSelectedCamera());
       $("spacesLabel").textContent = "駐車マスの目安";
@@ -686,7 +818,10 @@
     } else if (hit) {
       const row = state.parkingRows.find((item) => item.id === hit.dataset.rowId);
       if (!row) return false;
+      const record = state.parkingStalls.find((item) => item.rowId === row.id && isPointInQuad(point, item.corners));
+      state.focusStall = record ? { rowId: row.id, index: record.indexInRow } : state.focusStall;
       selectParkingRow(row.id);
+      schedulePreviewRender();
       state.parkingDrag = {
         type: "move", rowId: row.id, pointerId: event.pointerId, origin: point,
         start: { ...row.start }, end: { ...row.end }, moved: false
@@ -863,37 +998,144 @@
     partial: ["rgba(255, 181, 109, 0.22)", "#ffb56d"],
     none: ["rgba(239, 107, 107, 0.2)", "#ef6b6b"]
   };
+  const VAN_COLOR = [222, 226, 224];
+  const TARGET_CAR_COLOR = [244, 197, 66];
+  const LIGHT_DIRECTION = { x: -0.45, y: 0.35, z: 0.82 };
+
+  // Project a world polygon (clipped at the near plane) to canvas pixels.
+  function traceWorldPolygon(context, view, points, width, height) {
+    const clipped = clipPolygonToDepth(points.map((point) => worldToCamera(view, point)), 0.05);
+    if (clipped.length < 3) return false;
+    context.beginPath();
+    clipped.forEach((point, index) => {
+      const px = ((point.x / (point.z * view.tanH)) + 1) / 2 * width;
+      const py = (1 - point.y / (point.z * view.tanV)) / 2 * height;
+      if (index === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    });
+    context.closePath();
+    return true;
+  }
+
+  function shadeColor(color, normal) {
+    const light = Math.max(0, normal.x * LIGHT_DIRECTION.x + normal.y * LIGHT_DIRECTION.y + normal.z * LIGHT_DIRECTION.z);
+    const factor = 0.55 + 0.45 * light;
+    return `rgb(${Math.round(color[0] * factor)}, ${Math.round(color[1] * factor)}, ${Math.round(color[2] * factor)})`;
+  }
+
+  // Faces of a vehicle box with outward normals (bottom omitted).
+  function vehicleFaces(box) {
+    const { halfW: w, halfL: l, height: h } = box;
+    const p = (a, b, z) => boxPoint(box, a, b, z);
+    return [
+      { normal: { x: 0, y: 0, z: 1 }, points: [p(-w, -l, h), p(w, -l, h), p(w, l, h), p(-w, l, h)], roof: true },
+      { normal: { x: box.ux, y: box.uy, z: 0 }, points: [p(w, -l, 0), p(w, l, 0), p(w, l, h), p(w, -l, h)], side: true },
+      { normal: { x: -box.ux, y: -box.uy, z: 0 }, points: [p(-w, l, 0), p(-w, -l, 0), p(-w, -l, h), p(-w, l, h)], side: true },
+      { normal: { x: -box.vx, y: -box.vy, z: 0 }, points: [p(-w, -l, 0), p(w, -l, 0), p(w, -l, h), p(-w, -l, h)], end: true },
+      { normal: { x: box.vx, y: box.vy, z: 0 }, points: [p(w, l, 0), p(-w, l, 0), p(-w, l, h), p(w, l, h)], end: true }
+    ];
+  }
+
+  function drawVehicle(context, view, box, color, width, height, roofCells) {
+    for (const face of vehicleFaces(box)) {
+      const a = face.points[0];
+      const toCamera = { x: view.pos.x - a.x, y: view.pos.y - a.y, z: view.pos.z - a.z };
+      if (face.normal.x * toCamera.x + face.normal.y * toCamera.y + face.normal.z * toCamera.z <= 0) continue;
+      if (!traceWorldPolygon(context, view, face.points, width, height)) continue;
+      context.fillStyle = shadeColor(face.roof ? color.map((c) => Math.min(255, c * 1.08)) : color, face.normal);
+      context.fill();
+      context.strokeStyle = "rgba(20, 24, 26, 0.55)";
+      context.stroke();
+      if (!face.roof) {
+        // window band in the upper part of the body
+        const [b0, b1, , ] = face.points;
+        const glassBottom = box.height * 0.58;
+        const glassTop = box.height * 0.9;
+        const inset = 0.12;
+        const along = { x: b1.x - b0.x, y: b1.y - b0.y };
+        const len = Math.hypot(along.x, along.y) || 1;
+        const ix = (along.x / len) * inset;
+        const iy = (along.y / len) * inset;
+        const glass = [
+          { x: b0.x + ix, y: b0.y + iy, z: glassBottom },
+          { x: b1.x - ix, y: b1.y - iy, z: glassBottom },
+          { x: b1.x - ix, y: b1.y - iy, z: glassTop },
+          { x: b0.x + ix, y: b0.y + iy, z: glassTop }
+        ];
+        if (traceWorldPolygon(context, view, glass, width, height)) {
+          context.fillStyle = "rgba(28, 36, 42, 0.85)";
+          context.fill();
+        }
+      }
+    }
+    if (roofCells) {
+      for (const cell of roofCells) {
+        if (!traceWorldPolygon(context, view, cell.points, width, height)) continue;
+        context.fillStyle = cell.visible ? "rgba(110, 220, 90, 0.85)" : "rgba(235, 80, 80, 0.85)";
+        context.fill();
+      }
+    }
+  }
+
+  // Roof grid of the focused small car, coloured by visibility from this camera.
+  function roofCellsFor(view, box, occluders) {
+    const cells = [];
+    const cellW = (2 * box.halfW) / ROOF_SAMPLES_ACROSS;
+    const cellL = (2 * box.halfL) / ROOF_SAMPLES_ALONG;
+    for (let i = 0; i < ROOF_SAMPLES_ACROSS; i += 1) {
+      for (let j = 0; j < ROOF_SAMPLES_ALONG; j += 1) {
+        const a = -box.halfW + i * cellW;
+        const b = -box.halfL + j * cellL;
+        const center = boxPoint(box, a + cellW / 2, b + cellL / 2, box.height);
+        const g = 0.06;
+        cells.push({
+          visible: isRoofPointVisible(view, center, occluders),
+          points: [
+            boxPoint(box, a + g, b + g, box.height + 0.005),
+            boxPoint(box, a + cellW - g, b + g, box.height + 0.005),
+            boxPoint(box, a + cellW - g, b + cellL - g, box.height + 0.005),
+            boxPoint(box, a + g, b + cellL - g, box.height + 0.005)
+          ]
+        });
+      }
+    }
+    return cells;
+  }
 
   function drawParkingInPreview(context, camera, width, height, lineWidth) {
     const frame = getMapFrame();
     if (!frame || !state.parkingStalls.length) return;
-    const geometry = getCameraGeometry(camera);
-    const { sinP, cosP, tanH, tanV } = geometry;
-    const cameraPoint = cameraSourcePoint(frame, camera);
-    const heading = toRadians(camera.heading);
+    const view = getViewCameras(frame).find((item) => item.camera === camera);
+    if (!view) return;
+    const m = frame.metersPerSourcePixel;
     context.save();
     context.lineWidth = lineWidth;
     context.lineJoin = "round";
+    // stall outlines on the ground
     for (const stall of state.parkingStalls) {
-      const cameraSpace = stall.corners.map((corner) => {
-        const ground = sourceToCameraGround(frame, cameraPoint, heading, corner);
-        return { x: ground.x, y: ground.y * sinP - camera.height * cosP, z: ground.y * cosP + camera.height * sinP };
-      });
-      const clipped = clipPolygonToDepth(cameraSpace, 0.05);
-      if (clipped.length < 3) continue;
-      context.beginPath();
-      clipped.forEach((point, index) => {
-        const px = ((point.x / (point.z * tanH)) + 1) / 2 * width;
-        const py = (1 - point.y / (point.z * tanV)) / 2 * height;
-        if (index === 0) context.moveTo(px, py);
-        else context.lineTo(px, py);
-      });
-      context.closePath();
+      const ground = stall.corners.map((corner) => ({ x: corner.x * m, y: corner.y * m, z: 0 }));
+      if (!traceWorldPolygon(context, view, ground, width, height)) continue;
       const [fill, stroke] = STALL_PREVIEW_COLORS[stall.status];
       context.fillStyle = fill;
       context.strokeStyle = stroke;
       context.fill();
       context.stroke();
+    }
+    // vehicles: the focused stall holds the small car, every other stall a van (worst case)
+    const focusIndex = getFocusRecordIndex();
+    const bases = state.parkingStalls.map((stall) => getStallBasis(frame, stall.corners));
+    const vans = bases.map((basis) => vehicleBox(basis, NEIGHBOR_VAN));
+    const vehicles = bases.map((basis, index) => ({
+      index,
+      box: index === focusIndex ? vehicleBox(basis, TARGET_CAR) : vans[index]
+    }));
+    vehicles.sort((a, b) =>
+      Math.hypot(b.box.cx - view.pos.x, b.box.cy - view.pos.y) - Math.hypot(a.box.cx - view.pos.x, a.box.cy - view.pos.y));
+    context.lineWidth = Math.max(1, lineWidth * 0.6);
+    for (const vehicle of vehicles) {
+      const isFocus = vehicle.index === focusIndex;
+      const cells = isFocus ? roofCellsFor(view, vehicle.box, findOccluders(view, vehicle.box, vans, vehicle.index)) : null;
+      drawVehicle(context, view, vehicle.box, isFocus ? TARGET_CAR_COLOR : VAN_COLOR, width, height, cells);
     }
     context.restore();
   }
@@ -1655,6 +1897,12 @@
     });
     $("stallWidthInput").addEventListener("input", updateStallSize);
     $("stallDepthInput").addEventListener("input", updateStallSize);
+    $("roofThresholdInput").addEventListener("input", () => {
+      const value = Number($("roofThresholdInput").value);
+      if (!(value >= 1 && value <= 100)) return;
+      state.roofThreshold = value;
+      refreshParking();
+    });
     window.addEventListener("keydown", (event) => {
       if (event.target.closest("input, textarea, select")) return;
       const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
@@ -1702,6 +1950,7 @@
       state.parkingRows = [];
       state.selectedParkingRowId = null;
       setParkingDrawMode(false);
+      state.focusStall = null;
       state.imageScale = 1;
       state.demoScale = 1;
       state.imageRotation = 0;
