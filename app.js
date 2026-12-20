@@ -648,6 +648,9 @@
     $("parkingFullCount").textContent = full;
     $("parkingPartialCount").textContent = partial;
     $("parkingNoneCount").textContent = total - full - partial;
+    $("topStatus").textContent = total
+      ? `駐車枠カバー率 ${rate}%（${full} / ${total} 枠）`
+      : "駐車枠カバー率 —（駐車枠が未設定）";
     const focusIndex = getFocusRecordIndex();
     const focusInfo = $("parkingFocus");
     if (focusIndex >= 0) {
