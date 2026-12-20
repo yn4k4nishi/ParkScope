@@ -1,6 +1,6 @@
 // Start screen, settings panel pages and the map/camera view tabs.
 
-import { $, getSelectedCamera } from "./state.js";
+import { $, getSelectedCamera, showToast } from "./state.js";
 import { updatePreviewFrameGeometry } from "./preview.js";
 import { updateImageMapGeometry, updateMapPan } from "./map-view.js";
 import { updateCameraOverlayStyles } from "./cameras.js";
@@ -12,6 +12,17 @@ export function isStartScreenOpen() {
 export function hideStartScreen() {
   $("startScreen").hidden = true;
   $("appShell").inert = false;
+}
+
+// On phones the start screen asks to open the app on a PC; this copies the address to send over.
+async function copyAppUrl() {
+  const url = `${location.origin}${location.pathname}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast("URL をコピーしました。PC のブラウザーで開いてください。");
+  } catch {
+    showToast(`PC のブラウザーで開いてください: ${url}`);
+  }
 }
 
 function setPanelPage(page) {
@@ -43,6 +54,7 @@ function setActiveTab(tab) {
 }
 
 export function attachStartScreenEvents() {
+  $("copyAppUrlButton").addEventListener("click", copyAppUrl);
   $("startNewButton").addEventListener("click", hideStartScreen);
   $("startOpenButton").addEventListener("click", () => $("projectFileInput").click());
   document.querySelectorAll("[data-panel-tab]").forEach((tab) => {

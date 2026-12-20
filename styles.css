@@ -355,7 +355,7 @@ body.camera-focus .preview-viewport { height: clamp(420px,63vh,680px); }
 }
 
 /* ---- Start screen ---------------------------------------------------- */
-.start-screen { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; padding: 24px; background: #0b1214cc; backdrop-filter: blur(6px); }
+.start-screen { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: #0b1214cc; backdrop-filter: blur(6px); }
 .start-screen[hidden] { display: none; }
 .start-card { width: min(440px, 100%); padding: 30px 30px 22px; border: 1px solid #2f3f42; border-radius: 14px; background: #141f22; box-shadow: 0 20px 60px #000a; }
 .start-brand { display: flex; align-items: center; gap: 16px; }
@@ -378,3 +378,13 @@ body.camera-focus .preview-viewport { height: clamp(420px,63vh,680px); }
 .start-github { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; color: #8d9b99; font: 11px var(--mono); text-decoration: none; }
 .start-github svg { width: 18px; height: 18px; fill: currentColor; }
 .start-github:hover { color: var(--text); }
+
+/* Shown only on phones and tablets: the app needs a mouse and a large screen. */
+.pc-only-notice { display: none; gap: 12px; margin: 0 0 18px; padding: 13px 14px; border: 1px solid #8a6a3a; border-radius: 10px; background: #2a2418; color: #f3dfb8; }
+.pc-only-notice svg { flex: none; width: 24px; height: 24px; fill: none; stroke: #ffb56d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pc-only-notice strong { display: block; margin-bottom: 4px; color: #ffcf94; font-size: 13px; }
+.pc-only-notice p { margin: 0; color: #d9c7a3; font-size: 11px; line-height: 1.6; }
+.pc-only-copy { margin-top: 10px; padding: 7px 11px; border: 1px solid #8a6a3a; border-radius: 6px; background: #3a3020; color: #ffdcae; font: inherit; font-size: 11px; cursor: pointer; }
+@media (hover: none) and (pointer: coarse), (max-width: 760px) {
+  .pc-only-notice { display: flex; }
+}
