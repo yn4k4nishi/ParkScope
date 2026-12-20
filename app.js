@@ -71,6 +71,9 @@
     return cameraColors[state.cameras.indexOf(camera) % cameraColors.length];
   }
 
+  const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+
   function showToast(message) {
     const toast = $("toast");
     toast.textContent = message;
@@ -1444,7 +1447,7 @@
       const active = camera.id === state.selectedCameraId;
       const color = cameraColor(camera);
       return `<button class="camera-choice${active ? " active" : ""}" type="button" data-camera-id="${camera.id}" aria-pressed="${active}" style="--camera-color:${color}">
-        <span class="camera-choice-name"><i></i>${camera.name}</span>
+        <span class="camera-choice-name"><i></i>${escapeHtml(camera.name)}</span>
         <small>${camera.height.toFixed(1)} m · H ${camera.horizontalFov}° / V ${camera.verticalFov}°</small>
       </button>`;
     }).join("");
@@ -1459,8 +1462,8 @@
       const selected = camera.id === state.selectedCameraId;
       return `<div class="camera-overlay${selected ? " selected" : ""}" data-camera-id="${camera.id}" style="--camera-color:${cameraColor(camera)}">
         <div class="coverage-cone"><svg class="coverage-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon /></svg></div>
-        <button class="camera-marker${selected ? " selected" : ""}" type="button" data-camera-id="${camera.id}" aria-label="${camera.name}を移動" aria-pressed="${selected}">
-          <span>${camera.name}</span><i></i>
+        <button class="camera-marker${selected ? " selected" : ""}" type="button" data-camera-id="${camera.id}" aria-label="${escapeHtml(camera.name)}を移動" aria-pressed="${selected}">
+          <span>${escapeHtml(camera.name)}</span><i></i>
         </button>
       </div>`;
     }).join("");
@@ -1598,6 +1601,7 @@
     $("previewPitch").textContent = `${camera.pitch}°`;
     $("previewHeading").textContent = `パン ${camera.heading}°`;
     $("previewCameraName").textContent = camera.name;
+    if (document.activeElement !== $("cameraNameInput")) $("cameraNameInput").value = camera.name;
     $("widthMetric").innerHTML = `${width.toFixed(1)} <small>m</small>`;
     $("depthMetric").innerHTML = `${depth.toFixed(1)} <small>m</small>`;
     $("areaMetric").innerHTML = `${Math.round(area)} <small>m²</small>`;
@@ -1884,7 +1888,7 @@
       ids.add(camera.id);
       return {
         id: camera.id,
-        name: String(camera.name || camera.id).slice(0, 40),
+        name: String(camera.name || camera.id).trim().slice(0, 24) || camera.id,
         height: inRange(camera.height, 0.5, 50, `${label} の高さ`),
         horizontalFov: inRange(camera.horizontalFov, 1, 179, `${label} の水平画角`),
         verticalFov: inRange(camera.verticalFov, 1, 179, `${label} の垂直画角`),
@@ -2088,7 +2092,27 @@
     });
     $("cameraList").addEventListener("click", (event) => {
       const button = event.target.closest("[data-camera-id]");
-      if (button) selectCamera(button.dataset.cameraId);
+      if (!button) return;
+      selectCamera(button.dataset.cameraId);
+      // the list is re-rendered on every click, so a double-click shows up as a click with detail 2
+      if (event.detail === 2) {
+        $("cameraNameInput").focus();
+        $("cameraNameInput").select();
+      }
+    });
+    $("cameraNameInput").addEventListener("input", () => {
+      const name = $("cameraNameInput").value.trim();
+      if (!name) return;
+      getSelectedCamera().name = name;
+      renderCameraOverlays();
+      updateSelectedCameraView();
+    });
+    $("cameraNameInput").addEventListener("change", () => {
+      // an empty name is not kept: fall back to the last valid one
+      $("cameraNameInput").value = getSelectedCamera().name;
+    });
+    $("cameraNameInput").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === "Escape") $("cameraNameInput").blur();
     });
     $("addCameraButton").addEventListener("click", addCamera);
     $("deleteCameraButton").addEventListener("click", deleteSelectedCamera);
