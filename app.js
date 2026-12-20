@@ -699,6 +699,8 @@
     renderParkingLayer();
   }
 
+  const PARKING_DRAG_THRESHOLD = 4;
+
   // Returns true when the pointer interaction belongs to the parking layer (no map panning).
   function handleParkingPointerDown(event) {
     if (event.button !== 0 || event.target.closest("button, .camera-marker") || state.calibrationActive) return false;
@@ -707,21 +709,30 @@
     const point = boxToSource(frame, clientToBox(frame, event.clientX, event.clientY));
     const handle = event.target.closest("[data-row-handle]");
     const hit = event.target.closest("[data-row-id]");
+    const pointer = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, moved: false };
     if (handle) {
-      state.parkingDrag = { type: "handle", rowId: handle.dataset.rowId, which: handle.dataset.rowHandle, pointerId: event.pointerId };
+      const row = state.parkingRows.find((item) => item.id === handle.dataset.rowId);
+      if (!row) return false;
+      const which = handle.dataset.rowHandle;
+      // keep the grab offset so the end point does not jump to the cursor
+      state.parkingDrag = {
+        ...pointer, type: "handle", rowId: row.id, which,
+        offset: { x: row[which].x - point.x, y: row[which].y - point.y }
+      };
     } else if (state.parkingDrawMode) {
-      state.parkingDrag = { type: "draw", start: point, end: point, pointerId: event.pointerId, frameKey: frame.key };
+      state.parkingDrag = { ...pointer, type: "draw", start: point, end: point, frameKey: frame.key };
     } else if (hit) {
       const row = state.parkingRows.find((item) => item.id === hit.dataset.rowId);
       if (!row) return false;
+      const wasSelected = state.selectedParkingRowId === row.id;
       const record = state.parkingStalls.find((item) => item.rowId === row.id && isPointInQuad(point, item.corners));
       state.focusStall = record ? { rowId: row.id, index: record.indexInRow } : state.focusStall;
       selectParkingRow(row.id);
       schedulePreviewRender();
-      state.parkingDrag = {
-        type: "move", rowId: row.id, pointerId: event.pointerId, origin: point,
-        start: { ...row.start }, end: { ...row.end }, moved: false
-      };
+      // The first click on a row only selects it; an already selected row can be dragged.
+      state.parkingDrag = wasSelected
+        ? { ...pointer, type: "move", rowId: row.id, origin: point, start: { ...row.start }, end: { ...row.end } }
+        : { ...pointer, type: "select" };
     } else {
       if (state.selectedParkingRowId) selectParkingRow(null);
       return false;
@@ -733,7 +744,9 @@
 
   function handleParkingPointerMove(event) {
     const drag = state.parkingDrag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag || event.pointerId !== drag.pointerId || drag.type === "select") return;
+    // ignore hand jitter: nothing moves until the pointer has travelled a few pixels
+    if (!drag.moved && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) < PARKING_DRAG_THRESHOLD) return;
     const frame = getMapFrame();
     if (!frame) return;
     const point = boxToSource(frame, clientToBox(frame, event.clientX, event.clientY));
@@ -743,7 +756,7 @@
       const row = state.parkingRows.find((item) => item.id === drag.rowId);
       if (!row) return;
       if (drag.type === "handle") {
-        row[drag.which] = point;
+        row[drag.which] = { x: point.x + drag.offset.x, y: point.y + drag.offset.y };
       } else {
         const dx = point.x - drag.origin.x;
         const dy = point.y - drag.origin.y;
