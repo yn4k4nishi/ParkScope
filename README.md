@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/favicon.svg" width="96" height="96" alt="ParkScope のアイコン">
+</p>
+
 # ParkScope
 
 駐車場のカメラ設置条件と画角を確認する、ブラウザーで動くシミュレーターです。
