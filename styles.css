@@ -25,7 +25,7 @@ button { cursor: pointer; }
 .topbar { height: 66px; padding: 0 26px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #263437; background: #111b1e; }
 .brand { display: flex; gap: 10px; align-items: center; text-decoration: none; color: var(--text); }
 .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--accent); }
-.brand-mark svg { width: 21px; fill: none; stroke: #1a2921; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.brand-mark svg { width: 25px; fill: none; stroke: #1a2921; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .brand-name { font-family: var(--mono); font-size: 14px; letter-spacing: 1px; font-weight: 500; }
 .brand-name span { color: #a2b1ad; font-weight: 400; }
 .topbar-center { display: flex; align-items: center; gap: 8px; color: #9caaa8; font-size: 11px; }
