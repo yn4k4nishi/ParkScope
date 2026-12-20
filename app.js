@@ -1929,6 +1929,9 @@
         zoomMapView(zoomDirection > 0 ? 1.2 : 1 / 1.2);
       });
     });
+    document.querySelectorAll("[data-panel-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => setPanelPage(tab.dataset.panelTab));
+    });
     $("satelliteTab").addEventListener("click", () => setActiveTab("satellite"));
     $("cameraTab").addEventListener("click", () => setActiveTab("camera"));
     $("resetButton").addEventListener("click", () => {
@@ -1974,6 +1977,18 @@
     window.addEventListener("beforeunload", () => {
       if (state.mapImageObjectUrl) URL.revokeObjectURL(state.mapImageObjectUrl);
     });
+  }
+
+  function setPanelPage(page) {
+    document.querySelectorAll("[data-panel-tab]").forEach((tab) => {
+      const active = tab.dataset.panelTab === page;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll("[data-panel-page]").forEach((panel) => {
+      panel.hidden = panel.dataset.panelPage !== page;
+    });
+    document.querySelector(".control-panel").scrollTop = 0;
   }
 
   function setActiveTab(tab) {

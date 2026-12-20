@@ -37,115 +37,132 @@
           </div>
 
 
-          <section class="control-section image-map-settings" id="imageMapSettings">
-            <div class="section-title"><span class="step-number">MAP</span><h2>画像マップ</h2></div>
-            <div class="image-map-name" id="imageMapName">画像を読み込んでください</div>
-            <p class="image-map-note">画像上で実距離がわかる2点を選んで縮尺を校正できます。GPS座標との位置合わせは行いません。</p>
-            <div class="calibration-tools">
-              <button class="camera-action" id="startCalibrationButton" type="button">画像上の2点を指定</button>
-              <p class="calibration-status" id="calibrationStatus" role="status">縮尺は未校正です</p>
-              <label class="field-label" for="calibrationDistanceInput">2点間の実距離</label>
-              <div class="calibration-distance">
-                <input id="calibrationDistanceInput" type="number" min="0.1" step="0.1" placeholder="例: 20" disabled />
-                <span>m</span>
-                <button class="camera-action" id="applyCalibrationButton" type="button" disabled>校正</button>
-              </div>
-              <small class="calibration-result" id="calibrationResult"></small>
-              <small class="calibration-result">縮尺校正後、撮影範囲を実寸に合わせます。設置高さは別途入力してください。</small>
-            </div>
-            <small class="calibration-result">表示の拡大・縮小は画像マップ上でマウスホイールを操作します（現在 <span id="imageScaleOutput">1.00×</span>）。</small>
-            <div class="slider-control">
-              <div class="slider-heading"><label for="imageRotationInput">画像の角度</label><output id="imageRotationOutput">0 <small>°</small></output></div>
-              <input id="imageRotationInput" type="range" min="-180" max="180" step="1" value="0" />
-              <div class="range-labels"><span>-180°</span><span>180°</span></div>
-            </div>
-            <button class="camera-action reset-image-view" id="resetImageView" type="button">表示の拡大・角度をリセット</button>
-            <button class="camera-action reset-image-view" id="loadDefaultMapButton" type="button">サンプル画像に戻す</button>
-          </section>
+          <nav class="panel-tabs" role="tablist" aria-label="設定ページ">
+            <button class="panel-tab active" id="panelTab-map" type="button" role="tab" aria-selected="true" aria-controls="panelPage-map" data-panel-tab="map"><span>01</span>画像マップ</button>
+            <button class="panel-tab" id="panelTab-parking" type="button" role="tab" aria-selected="false" aria-controls="panelPage-parking" data-panel-tab="parking"><span>02</span>駐車枠</button>
+            <button class="panel-tab" id="panelTab-camera" type="button" role="tab" aria-selected="false" aria-controls="panelPage-camera" data-panel-tab="camera"><span>03</span>カメラ設定</button>
+          </nav>
 
-          <section class="control-section">
-            <div class="section-title"><span class="step-number">01</span><h2>カメラ設定</h2></div>
-            <div class="camera-manager">
-              <span class="camera-count" id="cameraCount">1台</span>
-              <div class="camera-manager-actions">
-                <button class="camera-action add-camera" id="addCameraButton" type="button">＋ カメラ追加</button>
-                <button class="camera-action delete-camera" id="deleteCameraButton" type="button" disabled>削除</button>
+          <div class="panel-page" id="panelPage-map" data-panel-page="map" role="tabpanel" aria-labelledby="panelTab-map">
+            <section class="control-section image-map-settings" id="imageMapSettings">
+              <div class="section-title"><span class="step-number">01</span><h2>画像マップ</h2></div>
+              <div class="image-map-name" id="imageMapName">画像を読み込んでください</div>
+              <div class="image-map-actions">
+                <button class="camera-action add-camera" id="uploadMapImageButton" type="button">＋ 画像を読み込む</button>
+                <button class="camera-action" id="loadDefaultMapButton" type="button">サンプル画像に戻す</button>
               </div>
-            </div>
-            <div class="camera-list" id="cameraList" role="group" aria-label="カメラ一覧"></div>
-            <div class="slider-control">
-              <div class="slider-heading"><label for="heightInput">設置高さ</label><output id="heightOutput">6.0 <small>m</small></output></div>
-              <input id="heightInput" type="range" min="2" max="15" step="0.5" value="6" />
-              <div class="range-labels"><span>2 m</span><span>15 m</span></div>
-            </div>
-            <div class="slider-control">
-              <div class="slider-heading"><label for="horizontalFovInput">水平画角</label><output id="horizontalFovOutput">90 <small>°</small></output></div>
-              <input id="horizontalFovInput" type="range" min="10" max="170" step="1" value="90" />
-              <div class="range-labels"><span>10°</span><span>170°</span></div>
-            </div>
-            <div class="slider-control">
-              <div class="slider-heading"><label for="verticalFovInput">垂直画角</label><output id="verticalFovOutput">60 <small>°</small></output></div>
-              <input id="verticalFovInput" type="range" min="10" max="120" step="1" value="60" />
-              <div class="range-labels"><span id="verticalFovMinLabel">10°</span><span id="verticalFovMaxLabel">120°</span></div>
-            </div>
-            <div class="slider-control direction-control">
-              <div class="slider-heading"><label for="headingInput">パン角</label><output id="headingOutput">180 <small>°</small></output></div>
-              <div class="direction-row">
-                <div class="compass" id="compass"><span class="compass-n">N</span><span class="compass-needle"></span><span class="compass-center"></span></div>
-                <input id="headingInput" type="range" min="0" max="359" step="1" value="180" />
+              <input id="mapImageInput" type="file" accept="image/*" hidden />
+              <p class="image-map-note">画像上で実距離がわかる2点を選んで縮尺を校正できます。GPS座標との位置合わせは行いません。</p>
+              <div class="calibration-tools">
+                <button class="camera-action" id="startCalibrationButton" type="button">画像上の2点を指定</button>
+                <p class="calibration-status" id="calibrationStatus" role="status">縮尺は未校正です</p>
+                <label class="field-label" for="calibrationDistanceInput">2点間の実距離</label>
+                <div class="calibration-distance">
+                  <input id="calibrationDistanceInput" type="number" min="0.1" step="0.1" placeholder="例: 20" disabled />
+                  <span>m</span>
+                  <button class="camera-action" id="applyCalibrationButton" type="button" disabled>校正</button>
+                </div>
+                <small class="calibration-result" id="calibrationResult"></small>
+                <small class="calibration-result">縮尺校正後、撮影範囲を実寸に合わせます。設置高さは別途入力してください。</small>
               </div>
-              <div class="range-labels"><span>北</span><span>東</span><span>南</span><span>西</span></div>
-            </div>
-            <div class="slider-control">
-              <div class="slider-heading"><label for="pitchInput">チルト角</label><output id="pitchOutput">45 <small>°</small></output></div>
-              <input id="pitchInput" type="range" min="20" max="75" step="1" value="45" />
-              <div class="range-labels"><span id="pitchMinLabel">水平から下向き 20°</span><span id="pitchMaxLabel">75°</span></div>
-            </div>
-          </section>
+              <small class="calibration-result">表示の拡大・縮小は画像マップ上でマウスホイールを操作します（現在 <span id="imageScaleOutput">1.00×</span>）。</small>
+              <div class="slider-control">
+                <div class="slider-heading"><label for="imageRotationInput">画像の角度</label><output id="imageRotationOutput">0 <small>°</small></output></div>
+                <input id="imageRotationInput" type="range" min="-180" max="180" step="1" value="0" />
+                <div class="range-labels"><span>-180°</span><span>180°</span></div>
+              </div>
+              <button class="camera-action reset-image-view" id="resetImageView" type="button">表示の拡大・角度をリセット</button>
+            </section>
+          </div>
 
-          <section class="control-section camera-profile-section" aria-labelledby="cameraProfileTitle">
-            <div class="section-title"><span class="step-number">図</span><h2 id="cameraProfileTitle">垂直断面図</h2></div>
-            <div class="profile-summary">
-              <span>垂直FoV <b id="profileVerticalFov">60°</b></span>
-              <span>チルト <b id="profileTilt">45°</b></span>
-              <span>パン <b id="profilePan">180°</b></span>
-            </div>
-            <div class="camera-profile-graphic" id="cameraProfileGraphic" role="img" aria-label="カメラから見える範囲の垂直断面図"></div>
-            <p class="profile-note">縦軸: 高さ (m) · 横軸: カメラ直下からの水平距離 (m)</p>
-          </section>
-
-          <section class="control-section parking-section">
-            <div class="section-title"><span class="step-number">02</span><h2>駐車枠</h2></div>
-            <div class="parking-actions">
-              <button class="camera-action add-camera" id="drawParkingRowButton" type="button" aria-pressed="false">＋ 列を描く</button>
-              <button class="camera-action" id="flipParkingRowButton" type="button" disabled>向きを反転</button>
-              <button class="camera-action" id="deleteParkingRowButton" type="button" disabled>削除</button>
-              <button class="camera-action" id="clearParkingRowsButton" type="button" disabled>全削除</button>
-            </div>
-            <div class="parking-dimensions">
-              <label><span>枠の幅</span><input id="stallWidthInput" type="number" min="1" max="10" step="0.1" value="2.5" /><small>m</small></label>
-              <label><span>枠の奥行</span><input id="stallDepthInput" type="number" min="1" max="20" step="0.1" value="5.0" /><small>m</small></label>
-            </div>
-            <div class="parking-dimensions parking-threshold">
-              <label><span>判定しきい値（天井が映る割合）</span><input id="roofThresholdInput" type="number" min="1" max="100" step="1" value="50" /><small>%</small></label>
-            </div>
-            <div class="vehicle-dimensions">
-              <div class="vehicle-dimensions-title">判定に使う車の寸法 <small>(m)</small></div>
-              <div class="vehicle-row"><span class="vehicle-name"><i class="vehicle-swatch target"></i>対象の枠の車</span><label><span>長さ</span><input type="number" data-vehicle="target" data-dimension="length" min="1" max="12" step="0.01" value="3.40" aria-label="対象の枠の車の長さ" /></label><label><span>幅</span><input type="number" data-vehicle="target" data-dimension="width" min="0.5" max="3" step="0.01" value="1.48" aria-label="対象の枠の車の幅" /></label><label><span>高さ</span><input type="number" data-vehicle="target" data-dimension="height" min="0.5" max="4" step="0.01" value="1.28" aria-label="対象の枠の車の高さ" /></label></div>
-              <div class="vehicle-row"><span class="vehicle-name"><i class="vehicle-swatch neighbor"></i>周りの枠の車</span><label><span>長さ</span><input type="number" data-vehicle="neighbor" data-dimension="length" min="1" max="12" step="0.01" value="4.84" aria-label="周りの枠の車の長さ" /></label><label><span>幅</span><input type="number" data-vehicle="neighbor" data-dimension="width" min="0.5" max="3" step="0.01" value="1.88" aria-label="周りの枠の車の幅" /></label><label><span>高さ</span><input type="number" data-vehicle="neighbor" data-dimension="height" min="0.5" max="4" step="0.01" value="2.11" aria-label="周りの枠の車の高さ" /></label></div>
-            </div>
-            <small class="parking-hint">判定条件: 対象の枠に「対象の枠の車」、ほかのすべての枠に「周りの枠の車」が止まっているとき、対象の車の天井が何%映るか（最もよく映るカメラの値）。初期値は小型車と大型ワンボックス車の寸法です。</small>
-            <small class="parking-hint" id="parkingHint">「列を描く」を押し、画像マップ上で列の始点から終点までドラッグします。枠は描いた線の右側に並びます。選択した列は Ctrl+C / Ctrl+V でコピー・貼り付けできます（カーソル位置、または隣に貼り付け）。</small>
-            <div class="parking-summary" id="parkingSummary" hidden>
-              <div class="parking-rate"><strong id="parkingCoverageRate">0%</strong><span id="parkingCoverageCount">0 / 0 枠が全体に映る</span></div>
-              <div class="parking-legend">
-                <span><i class="stall-full"></i>OK <b id="parkingFullCount">0</b></span>
-                <span><i class="stall-partial"></i>不足 <b id="parkingPartialCount">0</b></span>
-                <span><i class="stall-none"></i>映らない <b id="parkingNoneCount">0</b></span>
+          <div class="panel-page" id="panelPage-parking" data-panel-page="parking" role="tabpanel" aria-labelledby="panelTab-parking" hidden>
+            <section class="control-section parking-section">
+              <div class="section-title"><span class="step-number">02</span><h2>駐車枠</h2></div>
+              <div class="parking-actions">
+                <button class="camera-action add-camera" id="drawParkingRowButton" type="button" aria-pressed="false">＋ 列を描く</button>
+                <button class="camera-action" id="flipParkingRowButton" type="button" disabled>向きを反転</button>
+                <button class="camera-action" id="deleteParkingRowButton" type="button" disabled>削除</button>
+                <button class="camera-action" id="clearParkingRowsButton" type="button" disabled>全削除</button>
               </div>
-              <small class="parking-focus" id="parkingFocus"></small>
-            </div>
-          </section>
+              <div class="parking-dimensions">
+                <label><span>枠の幅</span><input id="stallWidthInput" type="number" min="1" max="10" step="0.1" value="2.5" /><small>m</small></label>
+                <label><span>枠の奥行</span><input id="stallDepthInput" type="number" min="1" max="20" step="0.1" value="5.0" /><small>m</small></label>
+              </div>
+              <div class="parking-dimensions parking-threshold">
+                <label><span>判定しきい値（天井が映る割合）</span><input id="roofThresholdInput" type="number" min="1" max="100" step="1" value="50" /><small>%</small></label>
+              </div>
+              <div class="vehicle-dimensions">
+                <div class="vehicle-dimensions-title">判定に使う車の寸法 <small>(m)</small></div>
+                <div class="vehicle-row"><span class="vehicle-name"><i class="vehicle-swatch target"></i>対象の枠の車</span><label><span>長さ</span><input type="number" data-vehicle="target" data-dimension="length" min="1" max="12" step="0.01" value="3.40" aria-label="対象の枠の車の長さ" /></label><label><span>幅</span><input type="number" data-vehicle="target" data-dimension="width" min="0.5" max="3" step="0.01" value="1.48" aria-label="対象の枠の車の幅" /></label><label><span>高さ</span><input type="number" data-vehicle="target" data-dimension="height" min="0.5" max="4" step="0.01" value="1.28" aria-label="対象の枠の車の高さ" /></label></div>
+                <div class="vehicle-row"><span class="vehicle-name"><i class="vehicle-swatch neighbor"></i>周りの枠の車</span><label><span>長さ</span><input type="number" data-vehicle="neighbor" data-dimension="length" min="1" max="12" step="0.01" value="4.84" aria-label="周りの枠の車の長さ" /></label><label><span>幅</span><input type="number" data-vehicle="neighbor" data-dimension="width" min="0.5" max="3" step="0.01" value="1.88" aria-label="周りの枠の車の幅" /></label><label><span>高さ</span><input type="number" data-vehicle="neighbor" data-dimension="height" min="0.5" max="4" step="0.01" value="2.11" aria-label="周りの枠の車の高さ" /></label></div>
+              </div>
+              <small class="parking-hint">判定条件: 対象の枠に「対象の枠の車」、ほかのすべての枠に「周りの枠の車」が止まっているとき、対象の車の天井が何%映るか（最もよく映るカメラの値）。初期値は小型車と大型ワンボックス車の寸法です。</small>
+              <small class="parking-hint" id="parkingHint">「列を描く」を押し、画像マップ上で列の始点から終点までドラッグします。枠は描いた線の右側に並びます。選択した列は Ctrl+C / Ctrl+V でコピー・貼り付けできます（カーソル位置、または隣に貼り付け）。</small>
+              <div class="parking-summary" id="parkingSummary" hidden>
+                <div class="parking-rate"><strong id="parkingCoverageRate">0%</strong><span id="parkingCoverageCount">0 / 0 枠が全体に映る</span></div>
+                <div class="parking-legend">
+                  <span><i class="stall-full"></i>OK <b id="parkingFullCount">0</b></span>
+                  <span><i class="stall-partial"></i>不足 <b id="parkingPartialCount">0</b></span>
+                  <span><i class="stall-none"></i>映らない <b id="parkingNoneCount">0</b></span>
+                </div>
+                <small class="parking-focus" id="parkingFocus"></small>
+              </div>
+            </section>
+          </div>
+
+          <div class="panel-page" id="panelPage-camera" data-panel-page="camera" role="tabpanel" aria-labelledby="panelTab-camera" hidden>
+            <section class="control-section">
+              <div class="section-title"><span class="step-number">03</span><h2>カメラ設定</h2></div>
+              <div class="camera-manager">
+                <span class="camera-count" id="cameraCount">1台</span>
+                <div class="camera-manager-actions">
+                  <button class="camera-action add-camera" id="addCameraButton" type="button">＋ カメラ追加</button>
+                  <button class="camera-action delete-camera" id="deleteCameraButton" type="button" disabled>削除</button>
+                </div>
+              </div>
+              <div class="camera-list" id="cameraList" role="group" aria-label="カメラ一覧"></div>
+              <div class="slider-control">
+                <div class="slider-heading"><label for="heightInput">設置高さ</label><output id="heightOutput">6.0 <small>m</small></output></div>
+                <input id="heightInput" type="range" min="2" max="15" step="0.5" value="6" />
+                <div class="range-labels"><span>2 m</span><span>15 m</span></div>
+              </div>
+              <div class="slider-control">
+                <div class="slider-heading"><label for="horizontalFovInput">水平画角</label><output id="horizontalFovOutput">90 <small>°</small></output></div>
+                <input id="horizontalFovInput" type="range" min="10" max="170" step="1" value="90" />
+                <div class="range-labels"><span>10°</span><span>170°</span></div>
+              </div>
+              <div class="slider-control">
+                <div class="slider-heading"><label for="verticalFovInput">垂直画角</label><output id="verticalFovOutput">60 <small>°</small></output></div>
+                <input id="verticalFovInput" type="range" min="10" max="120" step="1" value="60" />
+                <div class="range-labels"><span id="verticalFovMinLabel">10°</span><span id="verticalFovMaxLabel">120°</span></div>
+              </div>
+              <div class="slider-control direction-control">
+                <div class="slider-heading"><label for="headingInput">パン角</label><output id="headingOutput">180 <small>°</small></output></div>
+                <div class="direction-row">
+                  <div class="compass" id="compass"><span class="compass-n">N</span><span class="compass-needle"></span><span class="compass-center"></span></div>
+                  <input id="headingInput" type="range" min="0" max="359" step="1" value="180" />
+                </div>
+                <div class="range-labels"><span>北</span><span>東</span><span>南</span><span>西</span></div>
+              </div>
+              <div class="slider-control">
+                <div class="slider-heading"><label for="pitchInput">チルト角</label><output id="pitchOutput">45 <small>°</small></output></div>
+                <input id="pitchInput" type="range" min="20" max="75" step="1" value="45" />
+                <div class="range-labels"><span id="pitchMinLabel">水平から下向き 20°</span><span id="pitchMaxLabel">75°</span></div>
+              </div>
+            </section>
+
+            <section class="control-section camera-profile-section" aria-labelledby="cameraProfileTitle">
+              <div class="section-title"><span class="step-number">図</span><h2 id="cameraProfileTitle">垂直断面図</h2></div>
+              <div class="profile-summary">
+                <span>垂直FoV <b id="profileVerticalFov">60°</b></span>
+                <span>チルト <b id="profileTilt">45°</b></span>
+                <span>パン <b id="profilePan">180°</b></span>
+              </div>
+              <div class="camera-profile-graphic" id="cameraProfileGraphic" role="img" aria-label="カメラから見える範囲の垂直断面図"></div>
+              <p class="profile-note">縦軸: 高さ (m) · 横軸: カメラ直下からの水平距離 (m)</p>
+            </section>
+          </div>
+
 
           <div class="panel-footer"><span>PREVIEW IS AN APPROXIMATION</span><span>v1.0</span></div>
         </aside>
@@ -157,9 +174,7 @@
               <button class="view-tab" id="cameraTab" type="button" role="tab" aria-selected="false"><span class="tab-icon camera-icon"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3" /></svg></span>カメラ視点</button>
             </div>
             <div class="map-tools">
-              <button class="camera-action map-upload-button" id="uploadMapImageButton" type="button">画像を読み込む</button>
               <button class="camera-action sample-map-button" id="loadSampleImageButton" type="button">テスト画像</button>
-              <input id="mapImageInput" type="file" accept="image/*" hidden />
               <span class="source-badge"><span></span><span id="imagerySource">SAMPLE IMAGE</span></span>
               <button class="icon-button small" id="locateButton" type="button" title="カメラ位置を中央に表示" aria-label="カメラ位置を中央に表示"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3" /></svg></button>
             </div>
