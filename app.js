@@ -1709,9 +1709,7 @@
       loadMapImageFile(file);
       event.target.value = "";
     });
-    $("loadSampleImageButton").addEventListener("click", () => {
-      loadMapImage("./test/kobe_airport.png", "kobe_airport.png");
-    });
+    $("loadSampleImageButton").addEventListener("click", loadDefaultMap);
     $("loadDefaultMapButton").addEventListener("click", loadDefaultMap);
     $("resetImageView").addEventListener("click", () => {
       state.imageScale = 1;
@@ -1860,7 +1858,6 @@
 
   function start() {
     attachEvents();
-    $("loadSampleImageButton").hidden = !["localhost", "127.0.0.1"].includes(window.location.hostname);
     renderCameraOverlays();
     updateSelectedCameraView();
     loadDefaultMap();
