@@ -1,7 +1,7 @@
-// Parking stall geometry and the worst-case roof visibility check.
+// Parking stall and obstacle geometry, and the worst-case roof visibility check.
 
 import { state } from "./state.js";
-import { distanceToSegment2D, segmentHitsBox } from "./math.js";
+import { distanceToSegment2D, segmentHitsBox, toRadians } from "./math.js";
 import { getViewCameras, isInView } from "./camera-geometry.js";
 
 function getRowCorners(row, frame) {
@@ -94,10 +94,69 @@ function roofSamples(box) {
   return samples;
 }
 
-export function findOccluders(view, target, boxes, targetIndex) {
+// ---- obstacles ----
+// Anything that blocks the view (buildings, walls, poles, trees) modelled as a box standing on
+// the ground. Like parking rows, the centre is stored in source pixels and the sizes in metres;
+// angle is in degrees, clockwise from the image's x axis (width runs along it, depth across it).
+export const OBSTACLE_DEFAULTS = { width: 5, depth: 5, height: 3 };
+
+export const OBSTACLE_COLOR = "#c9b48f";
+
+export const OBSTACLE_LIMITS = { width: [0.1, 300], depth: [0.1, 300], height: [0.1, 100], angle: [-180, 180] };
+
+export function getObstacleAxes(obstacle) {
+  const angle = toRadians(obstacle.angle);
+  return { ux: Math.cos(angle), uy: Math.sin(angle), vx: -Math.sin(angle), vy: Math.cos(angle) };
+}
+
+// Footprint corners in source pixels: [-u-v, +u-v, +u+v, -u+v] (the first edge is the front).
+export const OBSTACLE_CORNER_SIGNS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+export function getObstacleCorners(obstacle, frame) {
+  const { ux, uy, vx, vy } = getObstacleAxes(obstacle);
+  const halfW = obstacle.width / 2 / frame.metersPerSourcePixel;
+  const halfD = obstacle.depth / 2 / frame.metersPerSourcePixel;
+  return OBSTACLE_CORNER_SIGNS.map(([su, sv]) => ({
+    x: obstacle.center.x + ux * halfW * su + vx * halfD * sv,
+    y: obstacle.center.y + uy * halfW * su + vy * halfD * sv
+  }));
+}
+
+// Obstacle as a box in world metres, the same shape vehicleBox() returns.
+export function obstacleBox(obstacle, frame) {
+  const m = frame.metersPerSourcePixel;
+  return {
+    ...getObstacleAxes(obstacle),
+    cx: obstacle.center.x * m,
+    cy: obstacle.center.y * m,
+    halfW: obstacle.width / 2,
+    halfL: obstacle.depth / 2,
+    height: obstacle.height,
+    obstacle
+  };
+}
+
+export function getObstacleBoxes(frame) {
+  return state.obstacles.map((obstacle) => obstacleBox(obstacle, frame));
+}
+
+function boxContainsPoint2D(box, point) {
+  const dx = point.x - box.cx;
+  const dy = point.y - box.cy;
+  return Math.abs(dx * box.ux + dy * box.uy) <= box.halfW && Math.abs(dx * box.vx + dy * box.vy) <= box.halfL;
+}
+
+// A camera inside an obstacle and below its top is mounted on it (a pole, a wall): the obstacle
+// does not hide anything from that camera. A camera above the top still looks over its edge.
+export function isCameraMountedOn(view, box) {
+  return view.pos.z <= box.height + 1e-6 && boxContainsPoint2D(box, view.pos);
+}
+
+export function findOccluders(view, target, boxes, targetIndex, obstacles = []) {
   const end = { x: target.cx, y: target.cy };
-  return boxes.filter((box, index) =>
+  const vans = boxes.filter((box, index) =>
     index !== targetIndex && distanceToSegment2D({ x: box.cx, y: box.cy }, view.pos, end) < OCCLUDER_SEARCH_RADIUS);
+  return vans.concat(obstacles.filter((box) => !isCameraMountedOn(view, box)));
 }
 
 export function isRoofPointVisible(view, point, occluders) {
@@ -109,13 +168,14 @@ export function computeRoofVisibility(frame, records) {
   const views = getViewCameras(frame);
   const bases = records.map((record) => getStallBasis(frame, record.corners));
   const vans = bases.map((basis) => vehicleBox(basis, state.neighborVan));
+  const obstacles = getObstacleBoxes(frame);
   records.forEach((record, index) => {
     const car = vehicleBox(bases[index], state.targetCar);
     const samples = roofSamples(car);
     let best = 0;
     let bestCamera = null;
     for (const view of views) {
-      const occluders = findOccluders(view, car, vans, index);
+      const occluders = findOccluders(view, car, vans, index, obstacles);
       const visible = samples.filter((point) => isRoofPointVisible(view, point, occluders)).length;
       const ratio = visible / samples.length;
       if (ratio > best) {

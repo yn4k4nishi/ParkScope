@@ -4,6 +4,7 @@ import { $, controls, showToast, state } from "./state.js";
 import { updateCalibrationUI, updateImageMapSettings } from "./map-view.js";
 import { renderCameraOverlays, updateSelectedCameraView } from "./cameras.js";
 import { getSelectedParkingRow, refreshParking } from "./parking.js";
+import { updateObstaclePanel } from "./obstacles.js";
 
 // Undo history: whole-document snapshots taken when an edit is committed
 // (pointer released or value confirmed). Selection and map pan/zoom are not recorded.
@@ -17,6 +18,8 @@ export function captureDocument() {
     nextCameraNumber: state.nextCameraNumber,
     parkingRows: state.parkingRows,
     nextParkingRowNumber: state.nextParkingRowNumber,
+    obstacles: state.obstacles,
+    nextObstacleNumber: state.nextObstacleNumber,
     stallWidth: state.stallWidth,
     stallDepth: state.stallDepth,
     roofThreshold: state.roofThreshold,
@@ -35,7 +38,7 @@ export function resetHistory() {
 function recordHistory() {
   history.timer = null;
   if (history.restoring || history.index < 0) return;
-  if (state.parkingDrag || state.dragging) return;
+  if (state.parkingDrag || state.obstacleDrag || state.dragging) return;
   const snapshot = captureDocument();
   if (snapshot === history.stack[history.index]) return;
   history.stack.length = history.index + 1;
@@ -60,6 +63,7 @@ function syncDocumentControls() {
     input.classList.remove("invalid");
   });
   controls.imageRotation.value = state.imageRotation;
+  updateObstaclePanel();
 }
 
 export function restoreDocument(snapshot) {
@@ -68,6 +72,10 @@ export function restoreDocument(snapshot) {
     Object.assign(state, JSON.parse(snapshot));
     state.parkingDrag = null;
     state.dragging = null;
+    state.obstacleDrag = null;
+    if (!state.obstacles.some((obstacle) => obstacle.id === state.selectedObstacleId)) {
+      state.selectedObstacleId = null;
+    }
     if (!state.cameras.some((camera) => camera.id === state.selectedCameraId)) {
       state.selectedCameraId = state.cameras[0].id;
     }

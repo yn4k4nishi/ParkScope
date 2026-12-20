@@ -5,6 +5,7 @@ import { clamp, toRadians } from "./math.js";
 import { previewRender, schedulePreviewRender } from "./preview.js";
 import { updateCameraOverlayStyles } from "./cameras.js";
 import { handleParkingPointerDown } from "./parking.js";
+import { handleObstaclePointerDown, updateObstaclePanel } from "./obstacles.js";
 import { resetHistory } from "./history.js";
 
 // Metres per pixel of the original (natural-size) image; uncalibrated images use the same
@@ -234,7 +235,7 @@ function centerSelectedCamera() {
 }
 
 function handleMapPanStart(event) {
-  if (handleParkingPointerDown(event)) return;
+  if (handleObstaclePointerDown(event) || handleParkingPointerDown(event)) return;
   if (event.button !== 0 || event.target.closest("button, .camera-marker")) return;
   const viewport = $("aerialViewport");
   state.panning = {
@@ -309,6 +310,9 @@ export function loadMapImage(source, fileName, objectUrl = null, calibration = n
     state.parkingRows = [];
     state.selectedParkingRowId = null;
     state.focusStall = null;
+    state.obstacles = [];
+    state.selectedObstacleId = null;
+    updateObstaclePanel();
     state.mapPan = { x: 0, y: 0 };
     state.calibrationPoints = [];
     state.calibrationActive = false;

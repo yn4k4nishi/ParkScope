@@ -30,6 +30,13 @@ export const state = {
   targetCar: { length: 3.4, width: 1.48, height: 1.28 },
   neighborVan: { length: 4.84, width: 1.88, height: 2.11 },
   focusStall: null,
+  obstacles: [],
+  selectedObstacleId: null,
+  nextObstacleNumber: 1,
+  obstacleDrawMode: false,
+  obstacleDrag: null,
+  // Size used for the next obstacle placed (not part of the document).
+  obstacleDefaults: { width: 5, depth: 5, height: 3 },
   cameras: [{
     id: "camera-1",
     name: "CAM 01",

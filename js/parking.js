@@ -6,6 +6,7 @@ import { getMetrics } from "./camera-geometry.js";
 import { computeRoofVisibility, getRowOutline, getRowStalls, VEHICLE_LIMITS } from "./coverage.js";
 import { schedulePreviewRender } from "./preview.js";
 import { boxToSource, clientToBox, getMapFrame, getMapViewScale, sourceToBox } from "./map-view.js";
+import { renderObstacleLayer, setObstacleDrawMode, updateObstaclePanel } from "./obstacles.js";
 
 export function getFocusRecordIndex() {
   const focus = state.focusStall;
@@ -25,6 +26,7 @@ function polygonPoints(frame, corners) {
 }
 
 export function renderParkingLayer() {
+  renderObstacleLayer();
   const svg = $("parkingLayer");
   const frame = getMapFrame();
   state.parkingStalls = [];
@@ -132,6 +134,7 @@ export function refreshParking() {
 }
 
 export function setParkingDrawMode(active) {
+  if (active) setObstacleDrawMode(false);
   state.parkingDrawMode = active;
   const button = $("drawParkingRowButton");
   button.classList.toggle("active", active);
@@ -142,6 +145,10 @@ export function setParkingDrawMode(active) {
 
 function selectParkingRow(rowId) {
   state.selectedParkingRowId = rowId;
+  if (rowId && state.selectedObstacleId) {
+    state.selectedObstacleId = null;
+    updateObstaclePanel();
+  }
   const row = getSelectedParkingRow();
   if (row) {
     $("stallWidthInput").value = row.width;

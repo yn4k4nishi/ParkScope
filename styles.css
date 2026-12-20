@@ -61,8 +61,8 @@ button { cursor: pointer; }
 h1 { margin: 11px 0 5px; font-size: 18px; font-weight: 600; letter-spacing: .01em; }
 .panel-heading p { margin: 0; color: #8d9b9b; font-size: 11px; }
 .control-section { padding: 17px 0 15px; border-top: 1px solid #29373a; }
-.panel-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0 2px; padding: 3px; border: 1px solid #29373a; border-radius: 9px; background: #101a1c; }
-.panel-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px; border: 0; border-radius: 6px; background: transparent; color: #8d9b99; font: inherit; font-size: 11px; cursor: pointer; }
+.panel-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 4px 0 2px; padding: 3px; border: 1px solid #29373a; border-radius: 9px; background: #101a1c; }
+.panel-tab { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border: 0; border-radius: 6px; background: transparent; color: #8d9b99; font: inherit; font-size: 10px; white-space: nowrap; cursor: pointer; }
 .panel-tab span { color: #59696a; font: 9px var(--mono); letter-spacing: 1px; }
 .panel-tab:hover { color: #d7e0da; background: #1a2729; }
 .panel-tab.active { background: #233235; color: #eef3ee; box-shadow: inset 0 0 0 1px #3a4c4e; }
@@ -200,6 +200,23 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .parking-layer .row-handle { fill: #ffffff; stroke: #17231d; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: all; cursor: crosshair; }
 .parking-layer .row-draft { fill: #61d8e633; stroke: #61d8e6; stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .map-viewport.drawing-parking, .map-viewport.drawing-parking .map-scene { cursor: crosshair; }
+.obstacle-layer .obstacle { --obstacle-color: #c9b48f; fill: color-mix(in srgb, var(--obstacle-color) 42%, transparent); stroke: var(--obstacle-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.obstacle-layer .obstacle.selected { fill: color-mix(in srgb, var(--obstacle-color) 58%, transparent); }
+.obstacle-layer .obstacle-hit { fill: transparent; stroke: transparent; stroke-width: 10; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
+.obstacle-layer .obstacle-handle, .obstacle-layer .obstacle-rotate-handle { fill: #ffffff; stroke: #17231d; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: all; cursor: nwse-resize; }
+.obstacle-layer .obstacle-rotate-handle { fill: #f4c542; cursor: grab; }
+.obstacle-layer .obstacle-rotate-line { stroke: #ffffffcc; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.obstacle-layer .obstacle-label { fill: #ffffff; stroke: #17231dcc; stroke-width: 3; paint-order: stroke; font-family: var(--mono); text-anchor: middle; dominant-baseline: central; vector-effect: non-scaling-stroke; pointer-events: none; }
+.obstacle-layer .obstacle-draft { fill: #c9b48f40; stroke: #c9b48f; stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-viewport.drawing-obstacle, .map-viewport.drawing-obstacle .map-scene { cursor: crosshair; }
+.obstacle-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.obstacle-empty { grid-column: 1 / -1; margin: 0; padding: 8px; border: 1px dashed #334245; border-radius: 5px; color: #7e8d8d; font-size: 9px; text-align: center; }
+.obstacle-editor { margin-top: 4px; padding: 8px; border: 1px solid #2f3f42; border-radius: 6px; background: #162124; }
+.obstacle-editor .parking-dimensions { margin-top: 8px; }
+.obstacle-editor-title { margin-bottom: 7px; color: #b7c3be; font-size: 9px; }
+.parking-dimensions input.invalid { border-color: #ef6b6b; }
+.parking-dimensions input:disabled { opacity: .45; }
+.legend-obstacle { display: inline-block; width: 9px; height: 9px; border: 1px solid #c9b48f; border-radius: 1px; background: #c9b48f66; vertical-align: -1px; }
 .parking-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .camera-action.active { border-color: var(--accent); background: #2b3b25; color: var(--accent); }
 .parking-dimensions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }

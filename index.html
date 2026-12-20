@@ -51,7 +51,8 @@
           <nav class="panel-tabs" role="tablist" aria-label="設定ページ">
             <button class="panel-tab active" id="panelTab-map" type="button" role="tab" aria-selected="true" aria-controls="panelPage-map" data-panel-tab="map"><span>01</span>画像マップ</button>
             <button class="panel-tab" id="panelTab-parking" type="button" role="tab" aria-selected="false" aria-controls="panelPage-parking" data-panel-tab="parking"><span>02</span>駐車枠</button>
-            <button class="panel-tab" id="panelTab-camera" type="button" role="tab" aria-selected="false" aria-controls="panelPage-camera" data-panel-tab="camera"><span>03</span>カメラ設定</button>
+            <button class="panel-tab" id="panelTab-obstacle" type="button" role="tab" aria-selected="false" aria-controls="panelPage-obstacle" data-panel-tab="obstacle"><span>03</span>障害物</button>
+            <button class="panel-tab" id="panelTab-camera" type="button" role="tab" aria-selected="false" aria-controls="panelPage-camera" data-panel-tab="camera"><span>04</span>カメラ設定</button>
           </nav>
 
           <div class="panel-page" id="panelPage-map" data-panel-page="map" role="tabpanel" aria-labelledby="panelTab-map">
@@ -122,9 +123,36 @@
             </section>
           </div>
 
+          <div class="panel-page" id="panelPage-obstacle" data-panel-page="obstacle" role="tabpanel" aria-labelledby="panelTab-obstacle" hidden>
+            <section class="control-section obstacle-section">
+              <div class="section-title"><span class="step-number">03</span><h2>障害物</h2></div>
+              <div class="camera-manager">
+                <span class="camera-count" id="obstacleCount">0個</span>
+                <div class="camera-manager-actions">
+                  <button class="camera-action add-camera" id="drawObstacleButton" type="button" aria-pressed="false">＋ 障害物を置く</button>
+                  <button class="camera-action" id="deleteObstacleButton" type="button" disabled>削除</button>
+                  <button class="camera-action" id="clearObstaclesButton" type="button" disabled>全削除</button>
+                </div>
+              </div>
+              <div class="camera-list obstacle-list" id="obstacleList" role="group" aria-label="障害物の一覧"></div>
+              <div class="obstacle-editor">
+                <div class="obstacle-editor-title" id="obstacleEditorTitle">次に置く障害物</div>
+                <div class="parking-dimensions">
+                  <label><span>幅</span><input id="obstacleWidthInput" type="number" min="0.1" max="300" step="0.1" /><small>m</small></label>
+                  <label><span>奥行</span><input id="obstacleDepthInput" type="number" min="0.1" max="300" step="0.1" /><small>m</small></label>
+                  <label><span>高さ</span><input id="obstacleHeightInput" type="number" min="0.1" max="100" step="0.1" /><small>m</small></label>
+                  <label><span>角度</span><input id="obstacleAngleInput" type="number" min="-180" max="180" step="1" placeholder="—" /><small>°</small></label>
+                </div>
+              </div>
+              <small class="parking-hint">「障害物を置く」を押し、画像マップ上でドラッグすると四角形の障害物を置けます。建物・壁・柱・樹木などを直方体で表します。クリックだけなら上の寸法で置きます。</small>
+              <small class="parking-hint">選択した障害物は、もう一度ドラッグで移動、角の白い丸で大きさ、前面の丸で向き（Shift で 15° 刻み）を変えられます。Delete で削除します。</small>
+              <small class="parking-hint">判定では、カメラと車の天井を結ぶ線を遮る障害物を考慮します。カメラを障害物の中に置き、設置高さが障害物の高さ以下のときは、その障害物に取り付けたカメラとみなして判定から除きます。</small>
+            </section>
+          </div>
+
           <div class="panel-page" id="panelPage-camera" data-panel-page="camera" role="tabpanel" aria-labelledby="panelTab-camera" hidden>
             <section class="control-section">
-              <div class="section-title"><span class="step-number">03</span><h2>カメラ設定</h2></div>
+              <div class="section-title"><span class="step-number">04</span><h2>カメラ設定</h2></div>
               <div class="camera-manager">
                 <span class="camera-count" id="cameraCount">1台</span>
                 <div class="camera-manager-actions">
@@ -203,6 +231,7 @@
                 <div class="map-scene image-mode" id="mapScene">
                   <div class="uploaded-map-layer" id="uploadedMapLayer"><img id="uploadedMapImage" alt="読み込んだ地図画像" /></div>
                   <svg class="parking-layer" id="parkingLayer" aria-label="駐車枠"></svg>
+                  <svg class="parking-layer obstacle-layer" id="obstacleLayer" aria-label="障害物"></svg>
                   <div class="camera-overlays" id="cameraOverlays" aria-label="カメラと撮影範囲"></div>
                   <div class="calibration-markers" id="calibrationMarkers" aria-hidden="true"></div>
                 </div>
@@ -210,7 +239,7 @@
                 <div class="map-compass" id="mapCompass"><span>N</span><i></i></div>
                 <div class="demo-hint" id="demoHint"><span>✦</span> サンプル画像</div>
               </div>
-              <div class="map-card-footer"><span><i class="legend-camera"></i>カメラ位置</span><span><i class="legend-fov"></i>撮影範囲（破線）</span><span><span class="legend-stalls"><i class="stall-full"></i><i class="stall-partial"></i><i class="stall-none"></i></span>駐車枠の判定（OK / 不足 / 映らない）</span><span id="coverageLabel">約 12.0 m 幅</span></div>
+              <div class="map-card-footer"><span><i class="legend-camera"></i>カメラ位置</span><span><i class="legend-fov"></i>撮影範囲（破線）</span><span><span class="legend-stalls"><i class="stall-full"></i><i class="stall-partial"></i><i class="stall-none"></i></span>駐車枠の判定（OK / 不足 / 映らない）</span><span><i class="legend-obstacle"></i>障害物</span><span id="coverageLabel">約 12.0 m 幅</span></div>
             </article>
 
             <article class="map-card preview-card" id="previewCard">
@@ -235,7 +264,7 @@
             <div class="metric-card"><span class="metric-icon area-icon"><svg viewBox="0 0 24 24"><path d="M4 7 12 3l8 4v10l-8 4-8-4z" /><path d="m4 7 8 4 8-4m-8 4v10" /></svg></span><div><span class="metric-label">撮影面積</span><strong id="areaMetric">72 <small>m²</small></strong></div><span class="metric-note">概算</span></div>
             <div class="metric-card quality-card"><span class="metric-icon resolution-icon"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z" /></svg></span><div><span class="metric-label" id="spacesLabel">駐車マスの目安</span><strong id="spacesMetric">約 4 <small>台分</small></strong></div><span class="metric-note" id="spacesNote">幅2.5m換算</span></div>
           </div>
-          <p class="disclaimer"><span>ⓘ</span> カメラ視点は設置高さ・画角に基づく地図表示の近似です。実際のレンズ歪み、障害物、地形差は反映されません。</p>
+          <p class="disclaimer"><span>ⓘ</span> カメラ視点は設置高さ・画角に基づく地図表示の近似です。障害物は直方体として扱います。実際のレンズ歪みや地形差は反映されません。</p>
         </section>
       </main>
     </div>

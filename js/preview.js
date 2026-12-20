@@ -3,7 +3,7 @@
 import { $, getSelectedCamera, state } from "./state.js";
 import { clipPolygonToDepth, toRadians } from "./math.js";
 import { getCameraGeometry, getViewCameras, worldToCamera } from "./camera-geometry.js";
-import { boxPoint, findOccluders, getStallBasis, isRoofPointVisible, ROOF_SAMPLES_ACROSS, ROOF_SAMPLES_ALONG, vehicleBox } from "./coverage.js";
+import { boxPoint, findOccluders, getObstacleBoxes, getStallBasis, isCameraMountedOn, isRoofPointVisible, OBSTACLE_COLOR, ROOF_SAMPLES_ACROSS, ROOF_SAMPLES_ALONG, vehicleBox } from "./coverage.js";
 import { getImageMetersPerSourcePixel, getMapFrame } from "./map-view.js";
 import { getFocusRecordIndex } from "./parking.js";
 
@@ -148,7 +148,7 @@ function renderPreview() {
     }
   }
   context.putImageData(imageData, 0, 0);
-  drawParkingInPreview(context, camera, width, height, Math.max(1, 1.5 * resolution));
+  drawSceneInPreview(context, camera, width, height, Math.max(1, 1.5 * resolution));
 }
 
 const STALL_PREVIEW_COLORS = {
@@ -197,7 +197,21 @@ function vehicleFaces(box) {
   ];
 }
 
-function drawVehicle(context, view, box, color, width, height, roofCells) {
+const hexToRgb = (hex) => [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
+
+const OBSTACLE_PREVIEW_COLOR = hexToRgb(OBSTACLE_COLOR);
+
+// Horizontal distance from the camera to the nearest point of a box footprint: a painter's
+// order that also works for a large building next to small cars.
+function footprintDistance(view, box) {
+  const dx = view.pos.x - box.cx;
+  const dy = view.pos.y - box.cy;
+  const across = Math.max(0, Math.abs(dx * box.ux + dy * box.uy) - box.halfW);
+  const along = Math.max(0, Math.abs(dx * box.vx + dy * box.vy) - box.halfL);
+  return Math.hypot(across, along);
+}
+
+function drawVehicle(context, view, box, color, width, height, roofCells, windows = true) {
   for (const face of vehicleFaces(box)) {
     const a = face.points[0];
     const toCamera = { x: view.pos.x - a.x, y: view.pos.y - a.y, z: view.pos.z - a.z };
@@ -207,7 +221,7 @@ function drawVehicle(context, view, box, color, width, height, roofCells) {
     context.fill();
     context.strokeStyle = "rgba(20, 24, 26, 0.55)";
     context.stroke();
-    if (!face.roof) {
+    if (windows && !face.roof) {
       // window band in the upper part of the body
       const [b0, b1, , ] = face.points;
       const glassBottom = box.height * 0.58;
@@ -263,9 +277,9 @@ function roofCellsFor(view, box, occluders) {
   return cells;
 }
 
-function drawParkingInPreview(context, camera, width, height, lineWidth) {
+function drawSceneInPreview(context, camera, width, height, lineWidth) {
   const frame = getMapFrame();
-  if (!frame || !state.parkingStalls.length) return;
+  if (!frame || (!state.parkingStalls.length && !state.obstacles.length)) return;
   const view = getViewCameras(frame).find((item) => item.camera === camera);
   if (!view) return;
   const m = frame.metersPerSourcePixel;
@@ -282,21 +296,30 @@ function drawParkingInPreview(context, camera, width, height, lineWidth) {
     context.fill();
     context.stroke();
   }
-  // vehicles: the focused stall holds the small car, every other stall a van (worst case)
+  // vehicles (the focused stall holds the small car, every other stall a van: worst case) and obstacles
   const focusIndex = getFocusRecordIndex();
   const bases = state.parkingStalls.map((stall) => getStallBasis(frame, stall.corners));
   const vans = bases.map((basis) => vehicleBox(basis, state.neighborVan));
-  const vehicles = bases.map((basis, index) => ({
+  const obstacles = getObstacleBoxes(frame);
+  const solids = bases.map((basis, index) => ({
     index,
     box: index === focusIndex ? vehicleBox(basis, state.targetCar) : vans[index]
   }));
-  vehicles.sort((a, b) =>
-    Math.hypot(b.box.cx - view.pos.x, b.box.cy - view.pos.y) - Math.hypot(a.box.cx - view.pos.x, a.box.cy - view.pos.y));
+  // an obstacle the camera is mounted on would fill the whole view
+  for (const box of obstacles) {
+    if (!isCameraMountedOn(view, box)) solids.push({ index: -1, box, obstacle: box.obstacle });
+  }
+  solids.forEach((solid) => { solid.distance = footprintDistance(view, solid.box); });
+  solids.sort((a, b) => b.distance - a.distance);
   context.lineWidth = Math.max(1, lineWidth * 0.6);
-  for (const vehicle of vehicles) {
-    const isFocus = vehicle.index === focusIndex;
-    const cells = isFocus ? roofCellsFor(view, vehicle.box, findOccluders(view, vehicle.box, vans, vehicle.index)) : null;
-    drawVehicle(context, view, vehicle.box, isFocus ? TARGET_CAR_COLOR : VAN_COLOR, width, height, cells);
+  for (const solid of solids) {
+    if (solid.obstacle) {
+      drawVehicle(context, view, solid.box, OBSTACLE_PREVIEW_COLOR, width, height, null, false);
+      continue;
+    }
+    const isFocus = solid.index === focusIndex;
+    const cells = isFocus ? roofCellsFor(view, solid.box, findOccluders(view, solid.box, vans, solid.index, obstacles)) : null;
+    drawVehicle(context, view, solid.box, isFocus ? TARGET_CAR_COLOR : VAN_COLOR, width, height, cells);
   }
   context.restore();
 }

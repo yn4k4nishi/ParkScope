@@ -1,10 +1,11 @@
 // Project file (JSON): export, validated import and the project name.
 
 import { $, DEFAULT_MAP, showToast, state } from "./state.js";
-import { VEHICLE_LIMITS } from "./coverage.js";
+import { OBSTACLE_LIMITS, VEHICLE_LIMITS } from "./coverage.js";
 import { isSampleMapLoaded, loadMapImage, updateImageMapSettings } from "./map-view.js";
 import { renderCameraOverlays, updateSelectedCameraView } from "./cameras.js";
 import { setParkingDrawMode } from "./parking.js";
+import { setObstacleDrawMode } from "./obstacles.js";
 import { captureDocument, history, restoreDocument } from "./history.js";
 import { hideStartScreen, isStartScreenOpen } from "./start-screen.js";
 
@@ -124,6 +125,23 @@ function readProjectDocument(source) {
       depth: inRange(row.depth, 1, 20, `${label} の奥行`)
     };
   });
+  const obstacleItems = Array.isArray(source.obstacles) ? source.obstacles : [];
+  const obstacleIds = new Set();
+  const obstacles = obstacleItems.map((obstacle, index) => {
+    const label = `障害物 ${index + 1}`;
+    if (!obstacle || typeof obstacle.id !== "string" || obstacleIds.has(obstacle.id) || !isPoint(obstacle.center)) {
+      throw new Error(`${label} が不正です`);
+    }
+    obstacleIds.add(obstacle.id);
+    return {
+      id: obstacle.id,
+      center: { x: obstacle.center.x, y: obstacle.center.y },
+      width: inRange(obstacle.width, ...OBSTACLE_LIMITS.width, `${label} の幅`),
+      depth: inRange(obstacle.depth, ...OBSTACLE_LIMITS.depth, `${label} の奥行`),
+      height: inRange(obstacle.height, ...OBSTACLE_LIMITS.height, `${label} の高さ`),
+      angle: inRange(obstacle.angle, ...OBSTACLE_LIMITS.angle, `${label} の角度`)
+    };
+  });
   const vehicle = (value, fallback, label) => {
     if (!value) return { ...fallback };
     const result = {};
@@ -152,6 +170,8 @@ function readProjectDocument(source) {
     nextCameraNumber: Math.max(Number(source.nextCameraNumber) || 0, highest(cameras, "camera-") + 1),
     parkingRows,
     nextParkingRowNumber: Math.max(Number(source.nextParkingRowNumber) || 0, highest(parkingRows, "row-") + 1),
+    obstacles,
+    nextObstacleNumber: Math.max(Number(source.nextObstacleNumber) || 0, highest(obstacles, "obstacle-") + 1),
     stallWidth: source.stallWidth === undefined ? 2.5 : inRange(source.stallWidth, 1, 10, "枠の幅"),
     stallDepth: source.stallDepth === undefined ? 5 : inRange(source.stallDepth, 1, 20, "枠の奥行"),
     roofThreshold: source.roofThreshold === undefined ? 50 : inRange(source.roofThreshold, 1, 100, "判定しきい値"),
@@ -211,6 +231,7 @@ function applyProject(project, fileName) {
     updateImageMapSettings();
     setProjectName(projectName);
     setParkingDrawMode(false);
+    setObstacleDrawMode(false);
     hideStartScreen();
     showToast(`プロジェクトを読み込みました: ${fileName}`);
   };

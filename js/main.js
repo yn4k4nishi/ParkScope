@@ -5,6 +5,7 @@ import { updatePreviewFrameGeometry } from "./preview.js";
 import { attachMapViewEvents, loadDefaultMap, resetMapPan, updateImageMapGeometry, updateMapPan } from "./map-view.js";
 import { attachCamerasEvents, renderCameraOverlays, updateCameraOverlayStyles, updateSelectedCameraView } from "./cameras.js";
 import { attachParkingEvents, copySelectedParkingRow, deleteSelectedParkingRow, pasteParkingRow, setParkingDrawMode } from "./parking.js";
+import { attachObstacleEvents, deleteSelectedObstacle, resetObstacles, setObstacleDrawMode } from "./obstacles.js";
 import { attachHistoryEvents, redo, scheduleHistoryRecord, undo } from "./history.js";
 import { attachProjectFileEvents, setProjectName } from "./project-file.js";
 import { attachStartScreenEvents, isStartScreenOpen } from "./start-screen.js";
@@ -47,8 +48,14 @@ function attachGlobalEvents() {
       event.preventDefault();
       deleteSelectedParkingRow();
       scheduleHistoryRecord();
+    } else if ((event.key === "Delete" || event.key === "Backspace") && state.selectedObstacleId) {
+      event.preventDefault();
+      deleteSelectedObstacle();
+      scheduleHistoryRecord();
     } else if (event.key === "Escape" && state.parkingDrawMode) {
       setParkingDrawMode(false);
+    } else if (event.key === "Escape" && state.obstacleDrawMode) {
+      setObstacleDrawMode(false);
     }
   });
   $("resetButton").addEventListener("click", () => {
@@ -69,6 +76,7 @@ function attachGlobalEvents() {
     state.selectedParkingRowId = null;
     setParkingDrawMode(false);
     state.focusStall = null;
+    resetObstacles();
     state.targetCar = { length: 3.4, width: 1.48, height: 1.28 };
     state.neighborVan = { length: 4.84, width: 1.88, height: 2.11 };
     document.querySelectorAll("[data-vehicle]").forEach((input) => {
@@ -101,6 +109,7 @@ function attachEvents() {
   attachMapViewEvents();
   attachCamerasEvents();
   attachParkingEvents();
+  attachObstacleEvents();
   attachGlobalEvents();
 }
 
