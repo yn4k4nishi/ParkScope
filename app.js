@@ -648,9 +648,18 @@
     $("parkingFullCount").textContent = full;
     $("parkingPartialCount").textContent = partial;
     $("parkingNoneCount").textContent = total - full - partial;
-    $("topStatus").textContent = total
-      ? `駐車枠カバー率 ${rate}%（${full} / ${total} 枠）`
-      : "駐車枠カバー率 —（駐車枠が未設定）";
+    $("topCoverageValue").textContent = total ? `${rate}%` : "—";
+    $("topCoverageValue").classList.toggle("empty", !total);
+    $("topStatus").textContent = total ? `${full} / ${total} 枠` : "駐車枠が未設定";
+    for (const prefix of ["top", "parking"]) {
+      const fullShare = total ? (full / total) * 100 : 0;
+      const partialShare = total ? (partial / total) * 100 : 0;
+      $(`${prefix}GaugeFull`).style.width = `${fullShare}%`;
+      $(`${prefix}GaugePartial`).style.width = `${partialShare}%`;
+      $(`${prefix}GaugeNone`).style.width = total ? `${100 - fullShare - partialShare}%` : "0%";
+      $(`${prefix}Gauge`).setAttribute("aria-valuenow", String(rate));
+      $(`${prefix}Gauge`).title = total ? `OK ${full} · 不足 ${partial} · 映らない ${total - full - partial}` : "駐車枠が未設定";
+    }
     const focusIndex = getFocusRecordIndex();
     const focusInfo = $("parkingFocus");
     if (focusIndex >= 0) {
