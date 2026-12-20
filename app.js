@@ -1161,6 +1161,9 @@
     return Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
   }
 
+  const CALIBRATION_DIVISIONS = 10;
+
+  // Calibration points joined by a ruler (10 divisions, longer ticks at the ends and middle).
   function renderCalibrationMarkers() {
     const markers = $("calibrationMarkers");
     const image = $("uploadedMapImage");
@@ -1173,10 +1176,36 @@
     }
     const centerX = $("aerialViewport").clientWidth / 2;
     const centerY = $("aerialViewport").clientHeight / 2;
-    markers.innerHTML = points.map((point, index) => `
-      <span class="calibration-point" style="left:${centerX + (point.x - image.naturalWidth / 2) * fitScale}px;top:${centerY + (point.y - image.naturalHeight / 2) * fitScale}px">${index + 1}</span>
-    `).join("");
+    const screen = points.map((point) => ({
+      x: centerX + (point.x - image.naturalWidth / 2) * fitScale,
+      y: centerY + (point.y - image.naturalHeight / 2) * fitScale
+    }));
+    let ruler = "";
+    if (screen.length === 2) {
+      const [a, b] = screen;
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      // tick lengths stay constant on screen while the map is zoomed
+      const unit = 1 / state.imageScale;
+      const nx = (-(b.y - a.y) / length) * unit;
+      const ny = ((b.x - a.x) / length) * unit;
+      let ticks = "";
+      for (let index = 0; index <= CALIBRATION_DIVISIONS; index += 1) {
+        const t = index / CALIBRATION_DIVISIONS;
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t;
+        const half = index % (CALIBRATION_DIVISIONS / 2) === 0 ? 7 : 4;
+        ticks += `<line x1="${x - nx * half}" y1="${y - ny * half}" x2="${x + nx * half}" y2="${y + ny * half}" />`;
+      }
+      const distance = Number(controls.calibrationDistance.value);
+      const label = Number.isFinite(distance) && distance > 0 ? `${distance} m` : "距離を入力";
+      ruler = `<svg class="calibration-ruler"><line class="ruler-shadow" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" />` +
+        `<line class="ruler-line" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" /><g class="ruler-ticks">${ticks}</g></svg>` +
+        `<span class="calibration-label" style="left:${(a.x + b.x) / 2 + nx * 16}px;top:${(a.y + b.y) / 2 + ny * 16}px">${label}</span>`;
+    }
+    markers.innerHTML = ruler + screen.map((point, index) =>
+      `<span class="calibration-point" style="left:${point.x}px;top:${point.y}px">${index + 1}</span>`).join("");
   }
+
 
   function getImageMetersPerMapPixel() {
     const calibration = state.imageCalibration;
@@ -1262,6 +1291,7 @@
     state.mapPan.y = anchorY - (anchorY - state.mapPan.y) * ratio;
     state.imageScale = nextScale;
     updateMapPan();
+    if (state.calibrationPoints.length) renderCalibrationMarkers();
   }
 
   function centerSelectedCamera() {
@@ -1486,6 +1516,10 @@
       points: state.calibrationPoints.map((point) => ({ ...point })),
       distance
     };
+    // The ruler is only a placement aid: hide it once the scale is set.
+    state.calibrationPoints = [];
+    controls.calibrationDistance.value = "";
+    renderCalibrationMarkers();
     updateCalibrationUI();
     updateCameraOverlayStyles();
     schedulePreviewRender();
@@ -1660,7 +1694,13 @@
       updateImageMapSettings();
     });
     $("startCalibrationButton").addEventListener("click", startImageCalibration);
-    controls.calibrationDistance.addEventListener("input", updateCalibrationUI);
+    controls.calibrationDistance.addEventListener("input", () => {
+      updateCalibrationUI();
+      renderCalibrationMarkers();
+    });
+    controls.calibrationDistance.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") applyImageCalibration();
+    });
     $("applyCalibrationButton").addEventListener("click", applyImageCalibration);
     $("aerialViewport").addEventListener("click", handleImageCalibrationClick);
     $("uploadMapImageButton").addEventListener("click", () => $("mapImageInput").click());
