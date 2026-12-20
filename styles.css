@@ -244,7 +244,12 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .calibration-ruler .ruler-line { stroke: #fff; stroke-width: 1.5; }
 .calibration-label { position: absolute; padding: 2px 5px; transform: translate(-50%,-50%) scale(var(--marker-scale, 1)); border-radius: 3px; background: #17231de6; color: #fff; font: 8px var(--mono); white-space: nowrap; }
 .camera-overlay { position: absolute; pointer-events: none; }
-.coverage-cone { position: absolute; transform-origin: 50% 100%; }
+.coverage-cone { position: absolute; z-index: 3; transform-origin: 50% 100%; pointer-events: none; }
+/* Small, quiet dot; a transparent padding ring keeps it easy to grab. */
+.heading-handle { position: absolute; left: 50%; width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--camera-color); opacity: .75; background-clip: content-box; filter: drop-shadow(0 0 1px #000a); box-sizing: content-box; padding: 5px; transform: translate(-50%,-50%) scale(var(--marker-scale, 1)); cursor: grab; pointer-events: auto; touch-action: none; transition: opacity .15s; }
+.heading-handle:hover, body.dragging-heading .heading-handle { opacity: 1; }
+.heading-handle:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+body.dragging-heading, body.dragging-heading * { cursor: grabbing !important; }
 .coverage-shape { display: block; width: 100%; height: 100%; overflow: visible; }
 .coverage-shape polygon { fill: color-mix(in srgb, var(--camera-color) 6%, transparent); stroke: var(--camera-color); stroke-width: 1.5; stroke-dasharray: 7 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 1.5px #0b1214); }
 .camera-overlay.selected .coverage-shape polygon { stroke-width: 2.2; }

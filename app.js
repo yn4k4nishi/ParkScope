@@ -82,6 +82,10 @@
     state.toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 3200);
   }
 
+  function toDegrees(radians) {
+    return (radians * 180) / Math.PI;
+  }
+
   function toRadians(degrees) {
     return (degrees * Math.PI) / 180;
   }
@@ -1461,7 +1465,7 @@
     $("cameraOverlays").innerHTML = state.cameras.map((camera) => {
       const selected = camera.id === state.selectedCameraId;
       return `<div class="camera-overlay${selected ? " selected" : ""}" data-camera-id="${camera.id}" style="--camera-color:${cameraColor(camera)}">
-        <div class="coverage-cone"><svg class="coverage-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon /></svg></div>
+        <div class="coverage-cone"><svg class="coverage-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon /></svg>${selected ? `<button class="heading-handle" type="button" data-heading-camera-id="${camera.id}" aria-label="${escapeHtml(camera.name)}のパン角をドラッグで変更" title="ドラッグしてパン角を変更"></button>` : ""}</div>
         <button class="camera-marker${selected ? " selected" : ""}" type="button" data-camera-id="${camera.id}" aria-label="${escapeHtml(camera.name)}を移動" aria-pressed="${selected}">
           <span>${escapeHtml(camera.name)}</span><i></i>
         </button>
@@ -1574,6 +1578,8 @@
       const shape = `0,0 100,0 ${100 - nearInsetX},${nearInsetY} ${nearInsetX},${nearInsetY}`;
       cone.querySelector("polygon").setAttribute("points", shape);
       cone.dataset.points = shape;
+      const headingHandle = cone.querySelector(".heading-handle");
+      if (headingHandle) headingHandle.style.top = `${nearInsetY / 2}%`;
       cone.style.transform = `rotate(${camera.heading}deg)`;
       overlay.querySelector(".camera-marker").classList.toggle("selected", selected);
     }
@@ -1652,6 +1658,13 @@
   }
 
   function handleDemoPointerDown(event) {
+    const headingHandle = event.target.closest(".heading-handle");
+    if (headingHandle && event.button === 0) {
+      event.preventDefault();
+      state.dragging = { cameraId: headingHandle.dataset.headingCameraId, mode: "heading" };
+      document.body.classList.add("dragging-heading");
+      return;
+    }
     const marker = event.target.closest(".camera-marker");
     if (!marker || event.button !== 0) return;
     event.preventDefault();
@@ -1673,6 +1686,19 @@
     const drag = state.dragging;
     const camera = state.cameras.find((item) => item.id === drag.cameraId);
     if (!camera) return;
+    if (drag.mode === "heading") {
+      // Point the camera at the pointer: heading 0° is north (up in the image), clockwise.
+      const frame = getMapFrame();
+      if (!frame) return;
+      const pointer = clientToBox(frame, event.clientX, event.clientY);
+      const dx = pointer.x - (camera.demoX / 100) * frame.boxWidth;
+      const dy = pointer.y - (camera.demoY / 100) * frame.boxHeight;
+      if (Math.hypot(dx, dy) < 1e-6) return;
+      const heading = Math.round(toDegrees(Math.atan2(dx, -dy)));
+      camera.heading = ((heading % 360) + 360) % 360;
+      updateSelectedCameraView(controls.heading);
+      return;
+    }
     const rect = $("aerialViewport").getBoundingClientRect();
     const deltaX = event.clientX - drag.startX;
     const deltaY = event.clientY - drag.startY;
@@ -1691,6 +1717,7 @@
   function finishDemoDrag() {
     if (!state.dragging) return;
     state.dragging = null;
+    document.body.classList.remove("dragging-heading");
     renderCameraList();
   }
 
