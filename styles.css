@@ -183,7 +183,37 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .map-grid-lines { position: absolute; inset: 0; opacity: .14; background-image: linear-gradient(#e9ead3 1px, transparent 1px), linear-gradient(90deg,#e9ead3 1px,transparent 1px); background-size: 48px 48px; }
 .camera-overlays { position: absolute; z-index: 4; inset: 0; overflow: visible; pointer-events: none; }
 .camera-overlays[hidden] { display: none; }
-.map-scene.image-mode .camera-overlays { inset: auto; top: 50%; left: 50%; width: var(--image-width, 100%); height: var(--image-height, 100%); transform: translate(-50%,-50%); }
+.parking-layer { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.parking-layer .stall { stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.parking-layer .stall.full { fill: #c4f06e40; stroke: #c4f06e; }
+.parking-layer .stall.partial { fill: #ffb56d40; stroke: #ffb56d; }
+.parking-layer .stall.none { fill: #ef6b6b33; stroke: #ef6b6b; }
+.parking-layer .row-hit { fill: transparent; stroke: transparent; stroke-width: 10; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
+.parking-layer .row-outline { fill: none; stroke: #ffffff; stroke-width: 2; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
+.parking-layer .row-front { stroke: #ffffffcc; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.parking-layer .row-handle { fill: #ffffff; stroke: #17231d; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: all; cursor: crosshair; }
+.parking-layer .row-draft { fill: #61d8e633; stroke: #61d8e6; stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-viewport.drawing-parking, .map-viewport.drawing-parking .map-scene { cursor: crosshair; }
+.parking-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.camera-action.active { border-color: var(--accent); background: #2b3b25; color: var(--accent); }
+.parking-dimensions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.parking-dimensions label { display: flex; min-width: 0; align-items: center; gap: 5px; color: #8d9b99; font-size: 9px; }
+.parking-dimensions input { flex: 1 1 auto; width: 0; min-width: 0; height: 27px; padding: 0 6px; border: 1px solid #354548; border-radius: 4px; outline: none; background: #10191c; font-size: 10px; }
+.parking-dimensions input:focus { border-color: #91b552; }
+.parking-dimensions span { white-space: nowrap; }
+.parking-hint { display: block; margin-top: 8px; color: #7e8d8d; font-size: 8px; line-height: 1.6; }
+.parking-summary { margin-top: 10px; padding: 9px; border: 1px solid #344347; border-radius: 6px; background: #192528; }
+.parking-summary[hidden] { display: none; }
+.parking-rate { display: flex; align-items: baseline; gap: 8px; }
+.parking-rate strong { color: var(--accent); font: 500 17px var(--mono); }
+.parking-rate span { color: #9aa8a5; font-size: 9px; }
+.parking-legend { display: flex; gap: 10px; margin-top: 6px; color: #8d9b99; font-size: 9px; }
+.parking-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border: 1px solid; border-radius: 2px; vertical-align: -1px; }
+.parking-legend b { color: #dfe7df; font-weight: 500; }
+.stall-full { border-color: #c4f06e !important; background: #c4f06e55; }
+.stall-partial { border-color: #ffb56d !important; background: #ffb56d55; }
+.stall-none { border-color: #ef6b6b !important; background: #ef6b6b44; }
+.map-scene.image-mode .camera-overlays, .map-scene.image-mode .parking-layer { inset: auto; top: 50%; left: 50%; width: var(--image-width, 100%); height: var(--image-height, 100%); transform: translate(-50%,-50%); }
 .calibration-markers { position: absolute; z-index: 5; inset: 0; pointer-events: none; }
 .calibration-point { position: absolute; display: grid; width: 22px; height: 22px; place-items: center; transform: translate(-50%,-50%); border: 2px solid #fff; border-radius: 50%; background: #e97950; box-shadow: 0 0 0 2px #17231d; color: #fff; font: 10px var(--mono); }
 .camera-overlay { position: absolute; pointer-events: none; }

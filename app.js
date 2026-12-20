@@ -16,6 +16,16 @@
     mapImageName: "",
     mapImageObjectUrl: null,
     imageLoadToken: 0,
+    parkingRows: [],
+    selectedParkingRowId: null,
+    nextParkingRowNumber: 1,
+    parkingDrawMode: false,
+    parkingDrag: null,
+    parkingStalls: [],
+    parkingClipboard: null,
+    lastMapPointer: null,
+    stallWidth: 2.5,
+    stallDepth: 5,
     cameras: [{
       id: "camera-1",
       name: "CAM 01",
@@ -395,6 +405,497 @@
       }
     }
     context.putImageData(imageData, 0, 0);
+    drawParkingInPreview(context, camera, width, height, Math.max(1, 1.5 * resolution));
+  }
+
+  // ---- parking stalls ----
+  // Rows are stored in pixels of the current map's source image, so they stay attached to the
+  // photo when the view is panned, zoomed or resized. Stall sizes are in metres.
+
+  // Relation between the overlay box (parking layer / camera overlays, unscaled CSS px) and the
+  // source image of the current map.
+  function getMapFrame() {
+    if (state.mapSource === "image") {
+      const image = $("uploadedMapImage");
+      const fitScale = getImageFitScale();
+      const metersPerSourcePixel = getImageMetersPerSourcePixel();
+      if (!image.naturalWidth || !fitScale || !metersPerSourcePixel) return null;
+      return {
+        key: "image",
+        boxPerSource: fitScale,
+        offsetX: 0,
+        offsetY: 0,
+        boxWidth: image.naturalWidth * fitScale,
+        boxHeight: image.naturalHeight * fitScale,
+        metersPerSourcePixel
+      };
+    }
+    const viewport = $("aerialViewport");
+    if (!viewport.clientWidth || !viewport.clientHeight) return null;
+    const layout = getDemoImageLayout();
+    return {
+      key: layout ? "demo" : "demo-art",
+      boxPerSource: layout ? layout.scale : 1,
+      offsetX: layout ? layout.offsetX : 0,
+      offsetY: layout ? layout.offsetY : 0,
+      boxWidth: viewport.clientWidth,
+      boxHeight: viewport.clientHeight,
+      metersPerSourcePixel: layout ? DEMO_IMAGE_METERS_PER_PIXEL : 1 / DEMO_PIXELS_PER_METER
+    };
+  }
+
+  function sourceToBox(frame, point) {
+    return { x: frame.offsetX + point.x * frame.boxPerSource, y: frame.offsetY + point.y * frame.boxPerSource };
+  }
+
+  function boxToSource(frame, point) {
+    return { x: (point.x - frame.offsetX) / frame.boxPerSource, y: (point.y - frame.offsetY) / frame.boxPerSource };
+  }
+
+  // Undo the pan / rotation / zoom of the map scene to get overlay-box coordinates.
+  function clientToBox(frame, clientX, clientY) {
+    const viewport = $("aerialViewport");
+    const rect = viewport.getBoundingClientRect();
+    const dx = clientX - rect.left - viewport.clientLeft - viewport.clientWidth / 2 - state.mapPan.x;
+    const dy = clientY - rect.top - viewport.clientTop - viewport.clientHeight / 2 - state.mapPan.y;
+    const rotation = state.mapSource === "image" ? toRadians(state.imageRotation) : 0;
+    const scale = getMapViewScale();
+    return {
+      x: frame.boxWidth / 2 + (dx * Math.cos(rotation) + dy * Math.sin(rotation)) / scale,
+      y: frame.boxHeight / 2 + (-dx * Math.sin(rotation) + dy * Math.cos(rotation)) / scale
+    };
+  }
+
+  function cameraSourcePoint(frame, camera) {
+    return boxToSource(frame, { x: (camera.demoX / 100) * frame.boxWidth, y: (camera.demoY / 100) * frame.boxHeight });
+  }
+
+  // Inverse of projectImageToGround: ground point (x right, y forward, metres) to normalized image coordinates.
+  function projectGroundToImage(geometry, x, y) {
+    const { sinP, cosP, tanH, tanV, height } = geometry;
+    const depth = y * cosP + height * sinP;
+    if (depth <= 1e-6) return null;
+    return { sx: x / (depth * tanH), sy: (y * sinP - height * cosP) / (depth * tanV), depth };
+  }
+
+  // Source-image point to the camera's ground frame in metres.
+  function sourceToCameraGround(frame, cameraPoint, heading, point) {
+    const dx = (point.x - cameraPoint.x) * frame.metersPerSourcePixel;
+    const dy = (point.y - cameraPoint.y) * frame.metersPerSourcePixel;
+    return {
+      x: dx * Math.cos(heading) + dy * Math.sin(heading),
+      y: dx * Math.sin(heading) - dy * Math.cos(heading)
+    };
+  }
+
+  function getRowCorners(row, frame) {
+    const dx = row.end.x - row.start.x;
+    const dy = row.end.y - row.start.y;
+    const lengthPx = Math.hypot(dx, dy);
+    if (lengthPx < 1e-6) return null;
+    const ux = dx / lengthPx;
+    const uy = dy / lengthPx;
+    const stallWidth = row.width / frame.metersPerSourcePixel;
+    const stallDepth = row.depth / frame.metersPerSourcePixel;
+    const count = Math.max(1, Math.floor((lengthPx * frame.metersPerSourcePixel) / row.width + 1e-6));
+    return {
+      ux, uy,
+      vx: -uy * row.side,
+      vy: ux * row.side,
+      stallWidth,
+      stallDepth,
+      count
+    };
+  }
+
+  // Stalls of a row as quads in source pixels: [front start, front end, back end, back start].
+  function getRowStalls(row, frame) {
+    const basis = getRowCorners(row, frame);
+    if (!basis) return [];
+    const { ux, uy, vx, vy, stallWidth, stallDepth, count } = basis;
+    const stalls = [];
+    for (let index = 0; index < count; index += 1) {
+      const p0 = { x: row.start.x + ux * stallWidth * index, y: row.start.y + uy * stallWidth * index };
+      const p1 = { x: p0.x + ux * stallWidth, y: p0.y + uy * stallWidth };
+      stalls.push([p0, p1, { x: p1.x + vx * stallDepth, y: p1.y + vy * stallDepth }, { x: p0.x + vx * stallDepth, y: p0.y + vy * stallDepth }]);
+    }
+    return stalls;
+  }
+
+  function getRowOutline(row, frame) {
+    const stalls = getRowStalls(row, frame);
+    if (!stalls.length) return null;
+    const last = stalls[stalls.length - 1];
+    return [stalls[0][0], last[1], last[2], stalls[0][3]];
+  }
+
+  const COVERAGE_SAMPLES = 5;
+
+  // A stall is "full" when every sample point is seen by at least one camera, "partial" when some are.
+  function computeStallStatuses(frame, stalls) {
+    const cameras = state.cameras.map((camera) => ({
+      point: cameraSourcePoint(frame, camera),
+      heading: toRadians(camera.heading),
+      geometry: getCameraGeometry(camera)
+    }));
+    return stalls.map((corners) => {
+      let covered = 0;
+      for (let i = 0; i < COVERAGE_SAMPLES; i += 1) {
+        const u = (i + 0.5) / COVERAGE_SAMPLES;
+        for (let j = 0; j < COVERAGE_SAMPLES; j += 1) {
+          const v = (j + 0.5) / COVERAGE_SAMPLES;
+          const point = {
+            x: (1 - v) * ((1 - u) * corners[0].x + u * corners[1].x) + v * ((1 - u) * corners[3].x + u * corners[2].x),
+            y: (1 - v) * ((1 - u) * corners[0].y + u * corners[1].y) + v * ((1 - u) * corners[3].y + u * corners[2].y)
+          };
+          const seen = cameras.some((camera) => {
+            const ground = sourceToCameraGround(frame, camera.point, camera.heading, point);
+            const image = projectGroundToImage(camera.geometry, ground.x, ground.y);
+            return image && Math.abs(image.sx) <= 1 && Math.abs(image.sy) <= 1;
+          });
+          if (seen) covered += 1;
+        }
+      }
+      const total = COVERAGE_SAMPLES * COVERAGE_SAMPLES;
+      return covered === total ? "full" : covered > 0 ? "partial" : "none";
+    });
+  }
+
+  function getSelectedParkingRow() {
+    return state.parkingRows.find((row) => row.id === state.selectedParkingRowId) || null;
+  }
+
+  function polygonPoints(frame, corners) {
+    return corners.map((corner) => {
+      const point = sourceToBox(frame, corner);
+      return `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+    }).join(" ");
+  }
+
+  function renderParkingLayer() {
+    const svg = $("parkingLayer");
+    const frame = getMapFrame();
+    state.parkingStalls = [];
+    if (!frame) {
+      svg.innerHTML = "";
+      updateParkingSummary([]);
+      return;
+    }
+    const rows = state.parkingRows.filter((row) => row.source === frame.key);
+    const stallRecords = [];
+    for (const row of rows) {
+      for (const corners of getRowStalls(row, frame)) stallRecords.push({ rowId: row.id, corners });
+    }
+    const statuses = computeStallStatuses(frame, stallRecords.map((record) => record.corners));
+    stallRecords.forEach((record, index) => { record.status = statuses[index]; });
+    state.parkingStalls = stallRecords;
+
+    let markup = stallRecords.map((record) =>
+      `<polygon class="stall ${record.status}" points="${polygonPoints(frame, record.corners)}" />`).join("");
+    for (const row of rows) {
+      const outline = getRowOutline(row, frame);
+      if (!outline) continue;
+      markup += `<polygon class="row-hit" data-row-id="${row.id}" points="${polygonPoints(frame, outline)}" />`;
+    }
+    const selected = getSelectedParkingRow();
+    if (selected && selected.source === frame.key) {
+      const outline = getRowOutline(selected, frame);
+      if (outline) {
+        const start = sourceToBox(frame, selected.start);
+        const end = sourceToBox(frame, selected.end);
+        markup += `<polygon class="row-outline" points="${polygonPoints(frame, outline)}" />`;
+        markup += `<line class="row-front" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}" />`;
+        const handleRadius = 6 / getMapViewScale();
+        markup += `<circle class="row-handle" data-row-handle="start" data-row-id="${selected.id}" cx="${start.x}" cy="${start.y}" r="${handleRadius}" />`;
+        markup += `<circle class="row-handle" data-row-handle="end" data-row-id="${selected.id}" cx="${end.x}" cy="${end.y}" r="${handleRadius}" />`;
+      }
+    }
+    const drag = state.parkingDrag;
+    if (drag?.type === "draw") {
+      const outline = getRowOutline({ start: drag.start, end: drag.end, side: 1, width: state.stallWidth, depth: state.stallDepth }, frame);
+      if (outline) markup += `<polygon class="row-draft" points="${polygonPoints(frame, outline)}" />`;
+    }
+    svg.innerHTML = markup;
+    updateParkingSummary(statuses);
+  }
+
+  function updateParkingSummary(statuses) {
+    const total = statuses.length;
+    const full = statuses.filter((status) => status === "full").length;
+    const partial = statuses.filter((status) => status === "partial").length;
+    const rate = total ? Math.round((full / total) * 100) : 0;
+    $("parkingSummary").hidden = total === 0;
+    $("parkingCoverageRate").textContent = `${rate}%`;
+    $("parkingCoverageCount").textContent = `${full} / ${total} 枠が全体に映る`;
+    $("parkingFullCount").textContent = full;
+    $("parkingPartialCount").textContent = partial;
+    $("parkingNoneCount").textContent = total - full - partial;
+    const selected = getSelectedParkingRow();
+    const hasRows = state.parkingRows.length > 0;
+    $("flipParkingRowButton").disabled = !selected;
+    $("deleteParkingRowButton").disabled = !selected;
+    $("clearParkingRowsButton").disabled = !hasRows;
+    if (total) {
+      $("spacesLabel").textContent = "駐車枠カバー率";
+      $("spacesMetric").innerHTML = `${rate}<small>%</small> <small>${full}/${total}枠</small>`;
+      $("spacesNote").textContent = "全体が映る枠";
+    } else {
+      const { spaces } = getMetrics(getSelectedCamera());
+      $("spacesLabel").textContent = "駐車マスの目安";
+      $("spacesMetric").innerHTML = `約 ${spaces} <small>台分</small>`;
+      $("spacesNote").textContent = "幅2.5m換算";
+    }
+  }
+
+  function refreshParking() {
+    renderParkingLayer();
+    schedulePreviewRender();
+  }
+
+  function setParkingDrawMode(active) {
+    state.parkingDrawMode = active;
+    const button = $("drawParkingRowButton");
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+    button.textContent = active ? "描画をやめる" : "＋ 列を描く";
+    $("aerialViewport").classList.toggle("drawing-parking", active);
+  }
+
+  function selectParkingRow(rowId) {
+    state.selectedParkingRowId = rowId;
+    const row = getSelectedParkingRow();
+    if (row) {
+      $("stallWidthInput").value = row.width;
+      $("stallDepthInput").value = row.depth;
+    }
+    renderParkingLayer();
+  }
+
+  // Returns true when the pointer interaction belongs to the parking layer (no map panning).
+  function handleParkingPointerDown(event) {
+    if (event.button !== 0 || event.target.closest("button, .camera-marker") || state.calibrationActive) return false;
+    const frame = getMapFrame();
+    if (!frame) return false;
+    const point = boxToSource(frame, clientToBox(frame, event.clientX, event.clientY));
+    const handle = event.target.closest("[data-row-handle]");
+    const hit = event.target.closest("[data-row-id]");
+    if (handle) {
+      state.parkingDrag = { type: "handle", rowId: handle.dataset.rowId, which: handle.dataset.rowHandle, pointerId: event.pointerId };
+    } else if (state.parkingDrawMode) {
+      state.parkingDrag = { type: "draw", start: point, end: point, pointerId: event.pointerId, frameKey: frame.key };
+    } else if (hit) {
+      const row = state.parkingRows.find((item) => item.id === hit.dataset.rowId);
+      if (!row) return false;
+      selectParkingRow(row.id);
+      state.parkingDrag = {
+        type: "move", rowId: row.id, pointerId: event.pointerId, origin: point,
+        start: { ...row.start }, end: { ...row.end }, moved: false
+      };
+    } else {
+      if (state.selectedParkingRowId) selectParkingRow(null);
+      return false;
+    }
+    $("aerialViewport").setPointerCapture(event.pointerId);
+    event.preventDefault();
+    return true;
+  }
+
+  function handleParkingPointerMove(event) {
+    const drag = state.parkingDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const frame = getMapFrame();
+    if (!frame) return;
+    const point = boxToSource(frame, clientToBox(frame, event.clientX, event.clientY));
+    if (drag.type === "draw") {
+      drag.end = point;
+    } else {
+      const row = state.parkingRows.find((item) => item.id === drag.rowId);
+      if (!row) return;
+      if (drag.type === "handle") {
+        row[drag.which] = point;
+      } else {
+        const dx = point.x - drag.origin.x;
+        const dy = point.y - drag.origin.y;
+        row.start = { x: drag.start.x + dx, y: drag.start.y + dy };
+        row.end = { x: drag.end.x + dx, y: drag.end.y + dy };
+      }
+    }
+    drag.moved = true;
+    refreshParking();
+  }
+
+  function finishParkingPointer(event) {
+    const drag = state.parkingDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    state.parkingDrag = null;
+    if (drag.type === "draw") {
+      const frame = getMapFrame();
+      const lengthMeters = frame ? Math.hypot(drag.end.x - drag.start.x, drag.end.y - drag.start.y) * frame.metersPerSourcePixel : 0;
+      if (frame && frame.key === drag.frameKey && lengthMeters >= state.stallWidth * 0.5) {
+        const row = {
+          id: `row-${state.nextParkingRowNumber++}`,
+          source: frame.key,
+          start: drag.start,
+          end: drag.end,
+          side: 1,
+          width: state.stallWidth,
+          depth: state.stallDepth
+        };
+        state.parkingRows.push(row);
+        state.selectedParkingRowId = row.id;
+        setParkingDrawMode(false);
+      } else {
+        showToast("列の始点から終点までドラッグしてください。");
+      }
+    }
+    if (drag.moved) {
+      state.suppressMapClick = true;
+      window.setTimeout(() => { state.suppressMapClick = false; }, 0);
+    }
+    refreshParking();
+  }
+
+  function updateStallSize() {
+    const width = Number($("stallWidthInput").value);
+    const depth = Number($("stallDepthInput").value);
+    if (!(width >= 1 && width <= 10) || !(depth >= 1 && depth <= 20)) return;
+    state.stallWidth = width;
+    state.stallDepth = depth;
+    const row = getSelectedParkingRow();
+    if (row) {
+      row.width = width;
+      row.depth = depth;
+    }
+    refreshParking();
+  }
+
+  // The clipboard keeps the row in metres, so it can be pasted onto another map source too.
+  function copySelectedParkingRow() {
+    const row = getSelectedParkingRow();
+    const frame = getMapFrame();
+    if (!row || !frame || row.source !== frame.key) return false;
+    const mpp = frame.metersPerSourcePixel;
+    state.parkingClipboard = {
+      source: row.source,
+      rowId: row.id,
+      start: { ...row.start },
+      vector: { x: (row.end.x - row.start.x) * mpp, y: (row.end.y - row.start.y) * mpp },
+      side: row.side,
+      width: row.width,
+      depth: row.depth
+    };
+    showToast("駐車枠の列をコピーしました。Ctrl+V で貼り付けます。");
+    return true;
+  }
+
+  function pasteParkingRow() {
+    const clip = state.parkingClipboard;
+    const frame = getMapFrame();
+    if (!clip || !frame) return false;
+    const mpp = frame.metersPerSourcePixel;
+    const vector = { x: clip.vector.x / mpp, y: clip.vector.y / mpp };
+    let start;
+    if (state.lastMapPointer) {
+      // Centre the pasted row on the cursor.
+      const cursor = boxToSource(frame, clientToBox(frame, state.lastMapPointer.clientX, state.lastMapPointer.clientY));
+      const length = Math.hypot(vector.x, vector.y) || 1;
+      const halfDepth = clip.depth / mpp / 2;
+      start = {
+        x: cursor.x - vector.x / 2 - (-vector.y / length) * clip.side * halfDepth,
+        y: cursor.y - vector.y / 2 - (vector.x / length) * clip.side * halfDepth
+      };
+    } else if (clip.source === frame.key) {
+      // Next to the copied row, one stall depth further on its stall side.
+      const length = Math.hypot(vector.x, vector.y) || 1;
+      const offset = clip.depth / mpp;
+      start = {
+        x: clip.start.x + (-vector.y / length) * clip.side * offset,
+        y: clip.start.y + (vector.x / length) * clip.side * offset
+      };
+    } else {
+      const center = boxToSource(frame, { x: frame.boxWidth / 2, y: frame.boxHeight / 2 });
+      start = { x: center.x - vector.x / 2, y: center.y - vector.y / 2 };
+    }
+    const row = {
+      id: `row-${state.nextParkingRowNumber++}`,
+      source: frame.key,
+      start,
+      end: { x: start.x + vector.x, y: start.y + vector.y },
+      side: clip.side,
+      width: clip.width,
+      depth: clip.depth
+    };
+    state.parkingRows.push(row);
+    // Repeated pastes without a cursor keep stacking rows side by side.
+    state.parkingClipboard = { ...clip, source: frame.key, start: { ...row.start } };
+    selectParkingRow(row.id);
+    schedulePreviewRender();
+    return true;
+  }
+
+  function deleteSelectedParkingRow() {
+    const row = getSelectedParkingRow();
+    if (!row) return;
+    state.parkingRows = state.parkingRows.filter((item) => item.id !== row.id);
+    state.selectedParkingRowId = null;
+    refreshParking();
+  }
+
+  // Sutherland–Hodgman clip of a camera-space polygon against the plane depth >= near.
+  function clipPolygonToDepth(points, near) {
+    const output = [];
+    for (let index = 0; index < points.length; index += 1) {
+      const current = points[index];
+      const next = points[(index + 1) % points.length];
+      const currentInside = current.z >= near;
+      const nextInside = next.z >= near;
+      if (currentInside) output.push(current);
+      if (currentInside !== nextInside) {
+        const t = (near - current.z) / (next.z - current.z);
+        output.push({ x: current.x + (next.x - current.x) * t, y: current.y + (next.y - current.y) * t, z: near });
+      }
+    }
+    return output;
+  }
+
+  const STALL_PREVIEW_COLORS = {
+    full: ["rgba(196, 240, 110, 0.22)", "#c4f06e"],
+    partial: ["rgba(255, 181, 109, 0.22)", "#ffb56d"],
+    none: ["rgba(239, 107, 107, 0.2)", "#ef6b6b"]
+  };
+
+  function drawParkingInPreview(context, camera, width, height, lineWidth) {
+    const frame = getMapFrame();
+    if (!frame || !state.parkingStalls.length) return;
+    const geometry = getCameraGeometry(camera);
+    const { sinP, cosP, tanH, tanV } = geometry;
+    const cameraPoint = cameraSourcePoint(frame, camera);
+    const heading = toRadians(camera.heading);
+    context.save();
+    context.lineWidth = lineWidth;
+    context.lineJoin = "round";
+    for (const stall of state.parkingStalls) {
+      const cameraSpace = stall.corners.map((corner) => {
+        const ground = sourceToCameraGround(frame, cameraPoint, heading, corner);
+        return { x: ground.x, y: ground.y * sinP - camera.height * cosP, z: ground.y * cosP + camera.height * sinP };
+      });
+      const clipped = clipPolygonToDepth(cameraSpace, 0.05);
+      if (clipped.length < 3) continue;
+      context.beginPath();
+      clipped.forEach((point, index) => {
+        const px = ((point.x / (point.z * tanH)) + 1) / 2 * width;
+        const py = (1 - point.y / (point.z * tanV)) / 2 * height;
+        if (index === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
+      });
+      context.closePath();
+      const [fill, stroke] = STALL_PREVIEW_COLORS[stall.status];
+      context.fillStyle = fill;
+      context.strokeStyle = stroke;
+      context.fill();
+      context.stroke();
+    }
+    context.restore();
   }
 
   function niceTickStep(maximum, targetCount = 4) {
@@ -664,6 +1165,7 @@
   }
 
   function handleMapPanStart(event) {
+    if (handleParkingPointerDown(event)) return;
     if (event.button !== 0 || event.target.closest("button, .camera-marker")) return;
     const viewport = $("aerialViewport");
     state.panning = {
@@ -746,6 +1248,7 @@
     }
     updateMapPan();
     updateCalibrationUI();
+    renderParkingLayer();
     schedulePreviewRender();
   }
 
@@ -761,6 +1264,7 @@
       state.mapImageObjectUrl = objectUrl;
       state.mapImageName = fileName;
       state.imageCalibration = null;
+      state.parkingRows = state.parkingRows.filter((row) => row.source !== "image");
       state.calibrationPoints = [];
       state.calibrationActive = false;
       controls.calibrationDistance.value = "";
@@ -918,6 +1422,7 @@
       cone.style.transform = `rotate(${camera.heading}deg)`;
       overlay.querySelector(".camera-marker").classList.toggle("selected", selected);
     }
+    renderParkingLayer();
   }
 
   function updateSelectedCameraView(changedControl) {
@@ -1127,6 +1632,47 @@
     $("aerialViewport").addEventListener("pointermove", handleMapPanMove);
     $("aerialViewport").addEventListener("pointerup", finishMapPan);
     $("aerialViewport").addEventListener("pointercancel", finishMapPan);
+    $("aerialViewport").addEventListener("pointermove", handleParkingPointerMove);
+    $("aerialViewport").addEventListener("pointermove", (event) => {
+      state.lastMapPointer = { clientX: event.clientX, clientY: event.clientY };
+    });
+    $("aerialViewport").addEventListener("pointerleave", () => { state.lastMapPointer = null; });
+    $("aerialViewport").addEventListener("pointerup", finishParkingPointer);
+    $("aerialViewport").addEventListener("pointercancel", finishParkingPointer);
+    $("drawParkingRowButton").addEventListener("click", () => setParkingDrawMode(!state.parkingDrawMode));
+    $("flipParkingRowButton").addEventListener("click", () => {
+      const row = getSelectedParkingRow();
+      if (!row) return;
+      row.side *= -1;
+      refreshParking();
+    });
+    $("deleteParkingRowButton").addEventListener("click", deleteSelectedParkingRow);
+    $("clearParkingRowsButton").addEventListener("click", () => {
+      if (!state.parkingRows.length || !window.confirm("すべての駐車枠を削除しますか？")) return;
+      state.parkingRows = [];
+      state.selectedParkingRowId = null;
+      refreshParking();
+    });
+    $("stallWidthInput").addEventListener("input", updateStallSize);
+    $("stallDepthInput").addEventListener("input", updateStallSize);
+    window.addEventListener("keydown", (event) => {
+      if (event.target.closest("input, textarea, select")) return;
+      const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      if (shortcut && event.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
+        if (copySelectedParkingRow()) event.preventDefault();
+        return;
+      }
+      if (shortcut && event.key.toLowerCase() === "v") {
+        if (pasteParkingRow()) event.preventDefault();
+        return;
+      }
+      if ((event.key === "Delete" || event.key === "Backspace") && state.selectedParkingRowId) {
+        event.preventDefault();
+        deleteSelectedParkingRow();
+      } else if (event.key === "Escape" && state.parkingDrawMode) {
+        setParkingDrawMode(false);
+      }
+    });
     window.addEventListener("pointermove", handleDemoPointerMove);
     window.addEventListener("pointerup", finishDemoDrag);
     window.addEventListener("pointercancel", finishDemoDrag);
@@ -1153,6 +1699,9 @@
       }];
       state.selectedCameraId = "camera-1";
       state.nextCameraNumber = 2;
+      state.parkingRows = [];
+      state.selectedParkingRowId = null;
+      setParkingDrawMode(false);
       state.imageScale = 1;
       state.demoScale = 1;
       state.imageRotation = 0;
