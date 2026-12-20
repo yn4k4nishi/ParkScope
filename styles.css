@@ -45,7 +45,11 @@ button { cursor: pointer; }
 .gauge-none { --gauge-color: var(--stall-none); }
 .topbar-right { display: flex; align-items: center; gap: 19px; }
 .project-label, .eyebrow, .view-index, .panel-footer, .source-badge, .rec-indicator { font-family: var(--mono); letter-spacing: 1px; }
-.project-label { color: #819092; font-size: 9px; }
+.project-name-input { width: 200px; height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #c9d4cf; font-size: 10px; text-align: right; text-overflow: ellipsis; }
+.project-name-input::placeholder { color: #819092; }
+.project-name-input:hover { border-color: var(--line); }
+.project-name-input:focus { border-color: #708276; outline: none; background: #0f181a; text-align: left; }
+.project-actions { display: flex; gap: 6px; }
 .icon-button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #a5b2ae; }
 .icon-button:hover { border-color: #708276; color: var(--accent); }
 .icon-button svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
