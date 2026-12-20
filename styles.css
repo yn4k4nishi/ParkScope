@@ -297,7 +297,7 @@ body.dragging-heading, body.dragging-heading * { cursor: grabbing !important; }
 .metric-note { align-self: flex-end; margin-left: auto; padding-bottom: 1px; color: #697978; font-size: 8px; white-space: nowrap; }
 .disclaimer { margin: 11px 0 0; color: #798888; font-size: 9px; line-height: 1.6; }
 .disclaimer span { color: #a1b76e; }
-.toast { position: fixed; z-index: 20; right: 22px; bottom: 20px; max-width: min(390px,calc(100vw - 32px)); padding: 10px 13px; transform: translateY(12px); border: 1px solid #46584d; border-radius: 6px; background: #1b2a28; color: #e6eee6; font-size: 11px; opacity: 0; pointer-events: none; transition: .2s ease; }
+.toast { position: fixed; z-index: 60; right: 22px; bottom: 20px; max-width: min(390px,calc(100vw - 32px)); padding: 10px 13px; transform: translateY(12px); border: 1px solid #46584d; border-radius: 6px; background: #1b2a28; color: #e6eee6; font-size: 11px; opacity: 0; pointer-events: none; transition: .2s ease; }
 .toast.visible { transform: translateY(0); opacity: 1; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 body.camera-focus .aerial-card { display: none; }
@@ -353,3 +353,28 @@ body.camera-focus .preview-viewport { height: clamp(420px,63vh,680px); }
   .map-viewport { height: clamp(170px, min(45vh, calc(100vh - 360px)), 500px); }
   body.camera-focus .preview-viewport { height: clamp(220px, min(63vh, calc(100vh - 430px)), 680px); }
 }
+
+/* ---- Start screen ---------------------------------------------------- */
+.start-screen { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; padding: 24px; background: #0b1214cc; backdrop-filter: blur(6px); }
+.start-screen[hidden] { display: none; }
+.start-card { width: min(440px, 100%); padding: 30px 30px 22px; border: 1px solid #2f3f42; border-radius: 14px; background: #141f22; box-shadow: 0 20px 60px #000a; }
+.start-brand { display: flex; align-items: center; gap: 16px; }
+.start-brand .brand-mark { width: 60px; height: 60px; border-radius: 15px; }
+.start-brand .brand-mark svg { width: 50px; }
+.start-brand .brand-name { font-size: 26px; letter-spacing: 2px; }
+.start-title { margin: 22px 0 6px; font-size: 20px; font-weight: 700; }
+.start-lead { margin: 0 0 22px; color: #9aa8a5; font-size: 12px; line-height: 1.6; }
+.start-actions { display: grid; gap: 10px; }
+.start-option { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 1px solid #344347; border-radius: 10px; background: #1a2729; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.start-option:hover { border-color: #708276; background: #1f2f31; }
+.start-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.start-option svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.start-option span { display: grid; gap: 3px; }
+.start-option strong { font-size: 14px; font-weight: 600; }
+.start-option small { color: #8d9b99; font-size: 11px; }
+.start-option.primary { border-color: #6f8a3f; background: #22321f; }
+.start-option.primary svg { color: var(--accent); }
+.start-option.primary:hover { border-color: var(--accent); }
+.start-github { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; color: #8d9b99; font: 11px var(--mono); text-decoration: none; }
+.start-github svg { width: 18px; height: 18px; fill: currentColor; }
+.start-github:hover { color: var(--text); }

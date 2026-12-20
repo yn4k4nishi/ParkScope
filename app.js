@@ -2043,6 +2043,7 @@
       updateImageMapSettings();
       setProjectName(projectName);
       setParkingDrawMode(false);
+      hideStartScreen();
       showToast(`プロジェクトを読み込みました: ${fileName}`);
     };
     const calibration = project.document.imageCalibration;
@@ -2053,9 +2054,18 @@
     }
   }
 
+  function isStartScreenOpen() {
+    return !$("startScreen").hidden;
+  }
+
+  function hideStartScreen() {
+    $("startScreen").hidden = true;
+    $("appShell").inert = false;
+  }
+
   function importProjectFile(file) {
     if (!file) return;
-    if (history.index > 0 && !window.confirm("現在の内容をプロジェクトファイルの内容で置き換えます。よろしいですか？")) return;
+    if (!isStartScreenOpen() && history.index > 0 && !window.confirm("現在の内容をプロジェクトファイルの内容で置き換えます。よろしいですか？")) return;
     file.text().then((text) => {
       applyProject(readProject(text), file.name);
     }).catch((error) => {
@@ -2071,6 +2081,8 @@
     $("projectNameInput").addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === "Escape") event.target.blur();
     });
+    $("startNewButton").addEventListener("click", hideStartScreen);
+    $("startOpenButton").addEventListener("click", () => $("projectFileInput").click());
     $("exportProjectButton").addEventListener("click", exportProject);
     $("importProjectButton").addEventListener("click", () => $("projectFileInput").click());
     $("projectFileInput").addEventListener("change", (event) => {
@@ -2204,7 +2216,7 @@
       refreshParking();
     });
     window.addEventListener("keydown", (event) => {
-      if (event.target.closest("input, textarea, select")) return;
+      if (isStartScreenOpen() || event.target.closest("input, textarea, select")) return;
       const modifier = (event.ctrlKey || event.metaKey) && !event.altKey;
       const shortcut = modifier && !event.shiftKey;
       const key = event.key.toLowerCase();
@@ -2323,6 +2335,8 @@
   }
 
   function start() {
+    $("appShell").inert = true;
+    $("startNewButton").focus();
     attachEvents();
     renderCameraOverlays();
     updateSelectedCameraView();
