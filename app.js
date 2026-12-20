@@ -1174,9 +1174,7 @@
     return Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
   }
 
-  const CALIBRATION_DIVISIONS = 10;
-
-  // Calibration points joined by a ruler (10 divisions, longer ticks at the ends and middle).
+  // Calibration points joined by a plain line with the entered distance as its label.
   function renderCalibrationMarkers() {
     const markers = $("calibrationMarkers");
     const image = $("uploadedMapImage");
@@ -1197,22 +1195,14 @@
     if (screen.length === 2) {
       const [a, b] = screen;
       const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      // tick lengths stay constant on screen while the map is zoomed
+      // the label offset stays constant on screen while the map is zoomed
       const unit = 1 / state.imageScale;
       const nx = (-(b.y - a.y) / length) * unit;
       const ny = ((b.x - a.x) / length) * unit;
-      let ticks = "";
-      for (let index = 0; index <= CALIBRATION_DIVISIONS; index += 1) {
-        const t = index / CALIBRATION_DIVISIONS;
-        const x = a.x + (b.x - a.x) * t;
-        const y = a.y + (b.y - a.y) * t;
-        const half = index % (CALIBRATION_DIVISIONS / 2) === 0 ? 7 : 4;
-        ticks += `<line x1="${x - nx * half}" y1="${y - ny * half}" x2="${x + nx * half}" y2="${y + ny * half}" />`;
-      }
       const distance = Number(controls.calibrationDistance.value);
       const label = Number.isFinite(distance) && distance > 0 ? `${distance} m` : "距離を入力";
       ruler = `<svg class="calibration-ruler"><line class="ruler-shadow" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" />` +
-        `<line class="ruler-line" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" /><g class="ruler-ticks">${ticks}</g></svg>` +
+        `<line class="ruler-line" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" /></svg>` +
         `<span class="calibration-label" style="left:${(a.x + b.x) / 2 + nx * 16}px;top:${(a.y + b.y) / 2 + ny * 16}px">${label}</span>`;
     }
     markers.innerHTML = ruler + screen.map((point, index) =>
@@ -1406,6 +1396,7 @@
       delete previewRender.sources.uploadedMapImage;
       updateImageMapGeometry(candidate.naturalWidth, candidate.naturalHeight);
       refreshMapView();
+      resetHistory();
       if (previousObjectUrl && previousObjectUrl !== objectUrl) URL.revokeObjectURL(previousObjectUrl);
     };
     candidate.onerror = () => {
@@ -1511,6 +1502,10 @@
     }
     renderCalibrationMarkers();
     updateCalibrationUI();
+    if (state.calibrationPoints.length === 2) {
+      controls.calibrationDistance.focus();
+      controls.calibrationDistance.select();
+    }
   }
 
   function applyImageCalibration() {
@@ -1681,7 +1676,114 @@
     renderCameraList();
   }
 
+  // Undo history: whole-document snapshots taken when an edit is committed
+  // (pointer released or value confirmed). Selection and map pan/zoom are not recorded.
+  const HISTORY_LIMIT = 100;
+  const history = { stack: [], index: -1, restoring: false, timer: null };
+
+  function captureDocument() {
+    return JSON.stringify({
+      cameras: state.cameras,
+      nextCameraNumber: state.nextCameraNumber,
+      parkingRows: state.parkingRows,
+      nextParkingRowNumber: state.nextParkingRowNumber,
+      stallWidth: state.stallWidth,
+      stallDepth: state.stallDepth,
+      roofThreshold: state.roofThreshold,
+      targetCar: state.targetCar,
+      neighborVan: state.neighborVan,
+      imageCalibration: state.imageCalibration,
+      imageRotation: state.imageRotation
+    });
+  }
+
+  function resetHistory() {
+    history.stack = [captureDocument()];
+    history.index = 0;
+  }
+
+  function recordHistory() {
+    history.timer = null;
+    if (history.restoring || history.index < 0) return;
+    if (state.parkingDrag || state.dragging) return;
+    const snapshot = captureDocument();
+    if (snapshot === history.stack[history.index]) return;
+    history.stack.length = history.index + 1;
+    history.stack.push(snapshot);
+    if (history.stack.length > HISTORY_LIMIT) history.stack.shift();
+    history.index = history.stack.length - 1;
+  }
+
+  function scheduleHistoryRecord() {
+    if (history.timer !== null) return;
+    history.timer = setTimeout(recordHistory, 0);
+  }
+
+  function syncDocumentControls() {
+    const row = getSelectedParkingRow();
+    $("stallWidthInput").value = row ? row.width : state.stallWidth;
+    $("stallDepthInput").value = row ? row.depth : state.stallDepth;
+    $("roofThresholdInput").value = state.roofThreshold;
+    document.querySelectorAll("[data-vehicle]").forEach((input) => {
+      const vehicle = input.dataset.vehicle === "target" ? state.targetCar : state.neighborVan;
+      input.value = vehicle[input.dataset.dimension].toFixed(2);
+      input.classList.remove("invalid");
+    });
+    controls.imageRotation.value = state.imageRotation;
+  }
+
+  function restoreDocument(snapshot) {
+    history.restoring = true;
+    try {
+      Object.assign(state, JSON.parse(snapshot));
+      state.parkingDrag = null;
+      state.dragging = null;
+      if (!state.cameras.some((camera) => camera.id === state.selectedCameraId)) {
+        state.selectedCameraId = state.cameras[0].id;
+      }
+      if (!state.parkingRows.some((row) => row.id === state.selectedParkingRowId)) {
+        state.selectedParkingRowId = null;
+      }
+      state.focusStall = null;
+      syncDocumentControls();
+      updateImageMapSettings();
+      renderCameraOverlays();
+      updateSelectedCameraView();
+      updateCalibrationUI();
+      refreshParking();
+    } finally {
+      history.restoring = false;
+    }
+  }
+
+  function undo() {
+    if (history.timer !== null) {
+      clearTimeout(history.timer);
+      recordHistory();
+    }
+    if (history.index <= 0) {
+      showToast("これ以上元に戻せません");
+      return;
+    }
+    history.index -= 1;
+    restoreDocument(history.stack[history.index]);
+    showToast("元に戻しました");
+  }
+
+  function redo() {
+    if (history.index < 0 || history.index >= history.stack.length - 1) {
+      showToast("やり直す操作がありません");
+      return;
+    }
+    history.index += 1;
+    restoreDocument(history.stack[history.index]);
+    showToast("やり直しました");
+  }
+
   function attachEvents() {
+    document.addEventListener("change", scheduleHistoryRecord);
+    document.addEventListener("click", scheduleHistoryRecord);
+    window.addEventListener("pointerup", scheduleHistoryRecord);
     $("uploadedMapImage").addEventListener("load", () => {
       delete previewRender.sources.uploadedMapImage;
       schedulePreviewRender();
@@ -1786,18 +1888,30 @@
     });
     window.addEventListener("keydown", (event) => {
       if (event.target.closest("input, textarea, select")) return;
-      const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      const modifier = (event.ctrlKey || event.metaKey) && !event.altKey;
+      const shortcut = modifier && !event.shiftKey;
+      const key = event.key.toLowerCase();
+      if (modifier && (key === "z" || key === "y")) {
+        event.preventDefault();
+        if (key === "z" && !event.shiftKey) undo();
+        else redo();
+        return;
+      }
       if (shortcut && event.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
         if (copySelectedParkingRow()) event.preventDefault();
         return;
       }
       if (shortcut && event.key.toLowerCase() === "v") {
-        if (pasteParkingRow()) event.preventDefault();
+        if (pasteParkingRow()) {
+          event.preventDefault();
+          scheduleHistoryRecord();
+        }
         return;
       }
       if ((event.key === "Delete" || event.key === "Backspace") && state.selectedParkingRowId) {
         event.preventDefault();
         deleteSelectedParkingRow();
+        scheduleHistoryRecord();
       } else if (event.key === "Escape" && state.parkingDrawMode) {
         setParkingDrawMode(false);
       }

@@ -208,7 +208,6 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .calibration-ruler line { vector-effect: non-scaling-stroke; stroke-linecap: round; }
 .calibration-ruler .ruler-shadow { stroke: #17231d; stroke-width: 4; }
 .calibration-ruler .ruler-line { stroke: #fff; stroke-width: 1.5; }
-.calibration-ruler .ruler-ticks line { stroke: #fff; stroke-width: 1.3; filter: drop-shadow(0 0 1px #17231d); }
 .calibration-label { position: absolute; padding: 2px 5px; transform: translate(-50%,-50%) scale(var(--marker-scale, 1)); border-radius: 3px; background: #17231de6; color: #fff; font: 8px var(--mono); white-space: nowrap; }
 .camera-overlay { position: absolute; pointer-events: none; }
 .coverage-cone { position: absolute; transform-origin: 50% 100%; }
