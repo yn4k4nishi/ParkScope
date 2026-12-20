@@ -37,8 +37,8 @@
           </div>
 
 
-          <section class="control-section image-map-settings" id="imageMapSettings" hidden>
-            <div class="section-title"><span class="step-number">MAP</span><h2>画像マップ設定</h2></div>
+          <section class="control-section image-map-settings" id="imageMapSettings">
+            <div class="section-title"><span class="step-number">MAP</span><h2>画像マップ</h2></div>
             <div class="image-map-name" id="imageMapName">画像を読み込んでください</div>
             <p class="image-map-note">画像上で実距離がわかる2点を選んで縮尺を校正できます。GPS座標との位置合わせは行いません。</p>
             <div class="calibration-tools">
@@ -59,7 +59,8 @@
               <input id="imageRotationInput" type="range" min="-180" max="180" step="1" value="0" />
               <div class="range-labels"><span>-180°</span><span>180°</span></div>
             </div>
-            <button class="camera-action reset-image-view" id="resetImageView" type="button">縮尺・角度をリセット</button>
+            <button class="camera-action reset-image-view" id="resetImageView" type="button">表示の拡大・角度をリセット</button>
+            <button class="camera-action reset-image-view" id="loadDefaultMapButton" type="button">サンプル画像に戻す</button>
           </section>
 
           <section class="control-section">
@@ -113,17 +114,8 @@
             <p class="profile-note">縦軸: 高さ (m) · 横軸: カメラ直下からの水平距離 (m)</p>
           </section>
 
-          <section class="control-section">
-            <div class="section-title"><span class="step-number">02</span><h2>カメラ位置</h2></div>
-            <div class="position-card">
-              <span class="position-icon"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="9" r="2.3" /></svg></span>
-              <div><strong id="placementTitle">CAM 01 の位置</strong><small id="placementHint">航空写真上のマーカーをドラッグして移動</small></div>
-              <span class="position-check">✓</span>
-            </div>
-          </section>
-
           <section class="control-section parking-section">
-            <div class="section-title"><span class="step-number">03</span><h2>駐車枠</h2></div>
+            <div class="section-title"><span class="step-number">02</span><h2>駐車枠</h2></div>
             <div class="parking-actions">
               <button class="camera-action add-camera" id="drawParkingRowButton" type="button" aria-pressed="false">＋ 列を描く</button>
               <button class="camera-action" id="flipParkingRowButton" type="button" disabled>向きを反転</button>
@@ -143,7 +135,7 @@
               <div class="vehicle-row"><span class="vehicle-name"><i class="vehicle-swatch neighbor"></i>周りの枠の車</span><label><span>長さ</span><input type="number" data-vehicle="neighbor" data-dimension="length" min="1" max="12" step="0.01" value="4.84" aria-label="周りの枠の車の長さ" /></label><label><span>幅</span><input type="number" data-vehicle="neighbor" data-dimension="width" min="0.5" max="3" step="0.01" value="1.88" aria-label="周りの枠の車の幅" /></label><label><span>高さ</span><input type="number" data-vehicle="neighbor" data-dimension="height" min="0.5" max="4" step="0.01" value="2.11" aria-label="周りの枠の車の高さ" /></label></div>
             </div>
             <small class="parking-hint">判定条件: 対象の枠に「対象の枠の車」、ほかのすべての枠に「周りの枠の車」が止まっているとき、対象の車の天井が何%映るか（最もよく映るカメラの値）。初期値は小型車と大型ワンボックス車の寸法です。</small>
-            <small class="parking-hint" id="parkingHint">「列を描く」を押し、航空写真上で列の始点から終点までドラッグします。枠は描いた線の右側に並びます。選択した列は Ctrl+C / Ctrl+V でコピー・貼り付けできます（カーソル位置、または隣に貼り付け）。</small>
+            <small class="parking-hint" id="parkingHint">「列を描く」を押し、画像マップ上で列の始点から終点までドラッグします。枠は描いた線の右側に並びます。選択した列は Ctrl+C / Ctrl+V でコピー・貼り付けできます（カーソル位置、または隣に貼り付け）。</small>
             <div class="parking-summary" id="parkingSummary" hidden>
               <div class="parking-rate"><strong id="parkingCoverageRate">0%</strong><span id="parkingCoverageCount">0 / 0 枠が全体に映る</span></div>
               <div class="parking-legend">
@@ -161,47 +153,31 @@
         <section class="workspace" aria-label="カメラ画角プレビュー">
           <div class="map-toolbar">
             <div class="view-tabs" role="tablist" aria-label="地図表示">
-              <button class="view-tab active" id="satelliteTab" type="button" role="tab" aria-selected="true"><span class="tab-icon satellite-icon"></span>航空写真</button>
+              <button class="view-tab active" id="satelliteTab" type="button" role="tab" aria-selected="true"><span class="tab-icon satellite-icon"></span>画像マップ</button>
               <button class="view-tab" id="cameraTab" type="button" role="tab" aria-selected="false"><span class="tab-icon camera-icon"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3" /></svg></span>カメラ視点</button>
             </div>
             <div class="map-tools">
-              <div class="map-source-tabs" role="group" aria-label="地図ソース">
-                <button class="map-source-tab active" id="satelliteSourceButton" type="button" aria-pressed="true">航空写真</button>
-                <button class="map-source-tab" id="imageSourceButton" type="button" aria-pressed="false">画像マップ</button>
-              </div>
               <button class="camera-action map-upload-button" id="uploadMapImageButton" type="button">画像を読み込む</button>
-              <button class="camera-action sample-map-button" id="loadSampleImageButton" type="button" hidden>サンプル</button>
+              <button class="camera-action sample-map-button" id="loadSampleImageButton" type="button" hidden>テスト画像</button>
               <input id="mapImageInput" type="file" accept="image/*" hidden />
-              <span class="source-badge"><span></span><span id="imagerySource">DEMO IMAGERY</span></span>
+              <span class="source-badge"><span></span><span id="imagerySource">SAMPLE IMAGE</span></span>
               <button class="icon-button small" id="locateButton" type="button" title="カメラ位置を中央に表示" aria-label="カメラ位置を中央に表示"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3" /></svg></button>
             </div>
           </div>
 
           <div class="map-grid">
             <article class="map-card aerial-card" id="aerialCard">
-              <div class="map-card-header"><div><span class="view-index">VIEW 01</span><h2 id="aerialMapTitle">航空写真</h2></div><span class="map-label"><i></i>俯瞰</span></div>
+              <div class="map-card-header"><div><span class="view-index">VIEW 01</span><h2 id="aerialMapTitle">画像マップ</h2></div><span class="map-label"><i></i>俯瞰</span></div>
               <div class="map-viewport" id="aerialViewport">
-                <div class="map-scene" id="mapScene">
-                  <div class="map-fallback aerial-fallback" id="aerialFallback">
-                    <img class="demo-aerial-image" id="demoAerialImage" src="./assets/demo-aerial.jpg" alt="プレビュー用の航空写真（生成画像）" hidden />
-                    <div class="map-art" id="demoMapArt">
-                      <div class="art-water"></div><div class="art-park park-one"></div><div class="art-park park-two"></div>
-                      <div class="art-road road-main"></div><div class="art-road road-side"></div><div class="art-road road-cross"></div>
-                      <div class="art-building building-one"></div><div class="art-building building-two"></div><div class="art-building building-three"></div>
-                      <div class="parking-lot"><div class="parking-lines"></div><div class="parking-island"></div></div>
-                      <div class="art-block block-one"></div><div class="art-block block-two"></div>
-                      <div class="art-label label-one">有明ガーデン</div><div class="art-label label-two">臨海副都心</div>
-                      <div class="map-grid-lines"></div>
-                    </div>
-                  </div>
-                  <div class="uploaded-map-layer" id="uploadedMapLayer" hidden><img id="uploadedMapImage" alt="読み込んだ地図画像" /></div>
+                <div class="map-scene image-mode" id="mapScene">
+                  <div class="uploaded-map-layer" id="uploadedMapLayer"><img id="uploadedMapImage" alt="読み込んだ地図画像" /></div>
                   <svg class="parking-layer" id="parkingLayer" aria-label="駐車枠"></svg>
                   <div class="camera-overlays" id="cameraOverlays" aria-label="カメラと撮影範囲"></div>
                   <div class="calibration-markers" id="calibrationMarkers" aria-hidden="true"></div>
                 </div>
                 <div class="map-zoom-controls"><button type="button" data-zoom="in" aria-label="拡大">+</button><button type="button" data-zoom="out" aria-label="縮小">−</button></div>
                 <div class="map-compass" id="mapCompass"><span>N</span><i></i></div>
-                <div class="demo-hint" id="demoHint"><span>✦</span> プレビュー用イメージ</div>
+                <div class="demo-hint" id="demoHint"><span>✦</span> サンプル画像</div>
               </div>
               <div class="map-card-footer"><span><i class="legend-camera"></i>カメラ位置</span><span><i class="legend-fov"></i>撮影範囲（破線）</span><span><i class="legend-stall"></i>駐車枠の判定（塗り）</span><span id="coverageLabel">約 12.0 m 幅</span></div>
             </article>
@@ -209,15 +185,7 @@
             <article class="map-card preview-card" id="previewCard">
               <div class="map-card-header"><div><span class="view-index">VIEW 02</span><h2>カメラ視点</h2></div><span class="map-label"><i class="viewfinder-icon">⌗</i>シミュレーション</span></div>
               <div class="map-viewport preview-viewport" id="previewViewport">
-                <div class="map-fallback preview-fallback" id="previewFallback">
-                  <div class="preview-scene-frame" id="previewSceneFrame">
-                    <div class="preview-scene" id="previewScene">
-                      <canvas class="preview-canvas" id="previewDemoCanvas"></canvas>
-                      <div class="scene-vignette"></div>
-                    </div>
-                  </div>
-                </div>
-                <div class="preview-image-map" id="previewImageMap" hidden><div class="preview-image-frame" id="previewImageFrame"><canvas class="preview-canvas" id="previewImageCanvas" role="img" aria-label="読み込んだ地図画像のカメラ視点"></canvas></div></div>
+                <div class="preview-image-map" id="previewImageMap"><div class="preview-image-frame" id="previewImageFrame"><canvas class="preview-canvas" id="previewImageCanvas" role="img" aria-label="読み込んだ地図画像のカメラ視点"></canvas></div></div>
                 <div class="preview-overlay">
                   <div class="rec-indicator"><i></i> LIVE PREVIEW</div>
                   <div class="preview-stats"><span id="previewFov">H 90° / V 60°</span><b>·</b><span id="previewHeight">6.0 m</span></div>
