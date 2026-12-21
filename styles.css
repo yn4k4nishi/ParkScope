@@ -268,9 +268,14 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .heading-handle:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 body.dragging-heading, body.dragging-heading * { cursor: grabbing !important; }
 .coverage-shape { display: block; width: 100%; height: 100%; overflow: visible; }
-.coverage-shape polygon { fill: color-mix(in srgb, var(--camera-color) 6%, transparent); stroke: var(--camera-color); stroke-width: 1.5; stroke-dasharray: 7 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 1.5px #0b1214); }
-.camera-overlay.selected .coverage-shape polygon { stroke-width: 2.2; }
-.camera-overlay:not(.selected) .coverage-shape polygon { stroke-opacity: .65; }
+/* The dark outline under the dashed line replaces a drop-shadow filter: a filter on these large
+   elements makes the browser render each one to its own offscreen image. */
+.coverage-shape .cone-shadow { fill: none; stroke: #0b1214; stroke-opacity: .55; stroke-width: 3.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.coverage-shape .cone-line { fill: color-mix(in srgb, var(--camera-color) 6%, transparent); stroke: var(--camera-color); stroke-width: 1.5; stroke-dasharray: 7 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.camera-overlay.selected .coverage-shape .cone-line { stroke-width: 2.2; }
+.camera-overlay.selected .coverage-shape .cone-shadow { stroke-width: 4.2; }
+.camera-overlay:not(.selected) .coverage-shape .cone-line { stroke-opacity: .65; }
+.camera-overlay:not(.selected) .coverage-shape .cone-shadow { stroke-opacity: .35; }
 .camera-marker { position: absolute; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 0; transform: translate(-50%,-50%) scale(var(--marker-scale, 1)); border: 0; background: transparent; color: var(--camera-color); cursor: grab; pointer-events: auto; touch-action: none; }
 .camera-marker:active { cursor: grabbing; }
 .camera-marker:focus-visible { outline: 2px solid white; outline-offset: 3px; }

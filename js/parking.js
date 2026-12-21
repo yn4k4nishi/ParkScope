@@ -1,6 +1,6 @@
 // Parking rows: drawing, selection, editing, copy/paste and the coverage summary.
 
-import { $, getSelectedCamera, showToast, state } from "./state.js";
+import { $, frameTask, getSelectedCamera, showToast, state } from "./state.js";
 import { isPointInQuad } from "./math.js";
 import { getMetrics } from "./camera-geometry.js";
 import { computeRoofVisibility, getRowOutline, getRowStalls, VEHICLE_LIMITS } from "./coverage.js";
@@ -133,6 +133,9 @@ export function refreshParking() {
   schedulePreviewRender();
 }
 
+// For pointer drags: redraw (and recompute coverage) at most once per frame.
+export const parkingRefreshTask = frameTask(refreshParking);
+
 export function setParkingDrawMode(active) {
   if (active) setObstacleDrawMode(false);
   state.parkingDrawMode = active;
@@ -223,7 +226,7 @@ function handleParkingPointerMove(event) {
     }
   }
   drag.moved = true;
-  refreshParking();
+  parkingRefreshTask.schedule();
 }
 
 function finishParkingPointer(event) {

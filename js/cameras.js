@@ -1,6 +1,6 @@
 // Camera list, map markers, coverage outlines and their drag interactions.
 
-import { $, cameraColor, controls, escapeHtml, FALLBACK_PIXELS_PER_METER, getSelectedCamera, rangeControls, state, updateRangeFill } from "./state.js";
+import { $, cameraColor, controls, escapeHtml, FALLBACK_PIXELS_PER_METER, frameTask, getSelectedCamera, rangeControls, state, updateRangeFill } from "./state.js";
 import { clamp, toDegrees, toRadians } from "./math.js";
 import { constrainCameraAngles, getMetrics } from "./camera-geometry.js";
 import { schedulePreviewRender, updatePreviewFrameGeometry } from "./preview.js";
@@ -28,7 +28,7 @@ export function renderCameraOverlays() {
   $("cameraOverlays").innerHTML = state.cameras.map((camera) => {
     const selected = camera.id === state.selectedCameraId;
     return `<div class="camera-overlay${selected ? " selected" : ""}" data-camera-id="${camera.id}" style="--camera-color:${cameraColor(camera)}">
-      <div class="coverage-cone"><svg class="coverage-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon /></svg>${selected ? `<button class="heading-handle" type="button" data-heading-camera-id="${camera.id}" aria-label="${escapeHtml(camera.name)}のパン角をドラッグで変更" title="ドラッグしてパン角を変更"></button>` : ""}</div>
+      <div class="coverage-cone"><svg class="coverage-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon class="cone-shadow" /><polygon class="cone-line" /></svg>${selected ? `<button class="heading-handle" type="button" data-heading-camera-id="${camera.id}" aria-label="${escapeHtml(camera.name)}のパン角をドラッグで変更" title="ドラッグしてパン角を変更"></button>` : ""}</div>
       <button class="camera-marker${selected ? " selected" : ""}" type="button" data-camera-id="${camera.id}" aria-label="${escapeHtml(camera.name)}を移動" aria-pressed="${selected}">
         <span>${escapeHtml(camera.name)}</span><i></i>
       </button>
@@ -37,32 +37,68 @@ export function renderCameraOverlays() {
   updateCameraOverlayStyles();
 }
 
+// Keep only the part of a polygon with minimum <= x <= maximum (Sutherland–Hodgman, two edges).
+function clipPolygonX(points, minimum, maximum) {
+  let output = points;
+  for (const [limit, keep] of [[minimum, (x) => x >= minimum], [maximum, (x) => x <= maximum]]) {
+    const input = output;
+    output = [];
+    input.forEach((current, index) => {
+      const next = input[(index + 1) % input.length];
+      if (keep(current.x)) output.push(current);
+      if (keep(current.x) !== keep(next.x)) {
+        const t = (limit - current.x) / (next.x - current.x);
+        output.push({ x: limit, y: current.y + (next.y - current.y) * t });
+      }
+    });
+  }
+  return output;
+}
+
+// The coverage outline in px around the camera (x right, y forward = up on screen). A nearly
+// horizontal camera sees hundreds of metres, which made each cone element tens of thousands of
+// pixels wide; Chrome could then run out of GPU memory and flash the screen black. Nothing past
+// `reach` lies on the map, so the outline is cut there and the element is at most 2·reach wide.
+function getConeShape(camera, pixelsPerMeter, reach) {
+  const { nearDistance, farDistance, nearWidth, farWidth } = getMetrics(camera);
+  const near = nearDistance * pixelsPerMeter;
+  const span = Math.max(1e-6, farDistance - nearDistance);
+  // the footprint's side edges are straight, so its half width grows linearly with distance
+  const halfWidthAt = (distance) => (nearWidth + ((farWidth - nearWidth) * (distance / pixelsPerMeter - nearDistance)) / span) / 2 * pixelsPerMeter;
+  const far = Math.max(near, Math.min(farDistance * pixelsPerMeter, reach));
+  const nearHalf = halfWidthAt(near);
+  const farHalf = halfWidthAt(far);
+  const points = clipPolygonX([
+    { x: -farHalf, y: far }, { x: farHalf, y: far }, { x: nearHalf, y: near }, { x: -nearHalf, y: near }
+  ], -reach, reach);
+  return { points, near, far, halfWidth: Math.min(reach, Math.max(farHalf, nearHalf)) };
+}
+
 export function updateCameraOverlayStyles() {
   const metersPerMapPixel = getImageMetersPerMapPixel();
+  const pixelsPerMeter = metersPerMapPixel ? 1 / metersPerMapPixel : FALLBACK_PIXELS_PER_METER;
+  const frame = getMapFrame();
+  const reach = frame ? Math.hypot(frame.boxWidth, frame.boxHeight) : 2000;
   for (const camera of state.cameras) {
     const overlay = $("cameraOverlays").querySelector(`[data-camera-id="${camera.id}"].camera-overlay`);
     if (!overlay) continue;
     const selected = camera.id === state.selectedCameraId;
-    const { nearDistance, farDistance, nearWidth, farWidth } = getMetrics(camera);
-    const pixelsPerMeter = metersPerMapPixel ? 1 / metersPerMapPixel : FALLBACK_PIXELS_PER_METER;
-    const pixelFar = farDistance * pixelsPerMeter;
-    const pixelFarWidth = farWidth * pixelsPerMeter;
-    const nearInsetY = ((farDistance - nearDistance) / farDistance) * 100;
-    const nearInsetX = (1 - nearWidth / farWidth) * 50;
+    const { points, near, far, halfWidth } = getConeShape(camera, pixelsPerMeter, reach);
     const cone = overlay.querySelector(".coverage-cone");
     overlay.style.left = `${camera.demoX}%`;
     overlay.style.top = `${camera.demoY}%`;
     overlay.classList.toggle("selected", selected);
-    cone.style.width = `${pixelFarWidth}px`;
-    cone.style.height = `${pixelFar}px`;
-    cone.style.left = `${-pixelFarWidth / 2}px`;
-    cone.style.top = `${-pixelFar}px`;
+    // the element's bottom centre is the camera (the rotation origin)
+    cone.style.width = `${2 * halfWidth}px`;
+    cone.style.height = `${far}px`;
+    cone.style.left = `${-halfWidth}px`;
+    cone.style.top = `${-far}px`;
     // Outline only (dashed), so the filled stall colours underneath stay readable.
-    const shape = `0,0 100,0 ${100 - nearInsetX},${nearInsetY} ${nearInsetX},${nearInsetY}`;
-    cone.querySelector("polygon").setAttribute("points", shape);
-    cone.dataset.points = shape;
+    const shape = points.map((point) =>
+      `${(((point.x + halfWidth) / (2 * halfWidth)) * 100).toFixed(3)},${(((far - point.y) / far) * 100).toFixed(3)}`).join(" ");
+    for (const polygon of cone.querySelectorAll("polygon")) polygon.setAttribute("points", shape);
     const headingHandle = cone.querySelector(".heading-handle");
-    if (headingHandle) headingHandle.style.top = `${nearInsetY / 2}%`;
+    if (headingHandle) headingHandle.style.top = `${((far - (near + far) / 2) / far) * 100}%`;
     cone.style.transform = `rotate(${camera.heading}deg)`;
     overlay.querySelector(".camera-marker").classList.toggle("selected", selected);
   }
@@ -164,9 +200,24 @@ function handleDemoPointerDown(event) {
   selectCamera(cameraId);
 }
 
+// Latest pointer position of a camera drag, applied once per frame.
+let pendingPointer = null;
+
+const cameraDragTask = frameTask(() => {
+  const event = pendingPointer;
+  pendingPointer = null;
+  if (event) applyCameraDrag(event);
+});
+
 function handleDemoPointerMove(event) {
   if (!state.dragging || (event.buttons !== undefined && event.buttons === 0)) return;
+  pendingPointer = { clientX: event.clientX, clientY: event.clientY };
+  cameraDragTask.schedule();
+}
+
+function applyCameraDrag(event) {
   const drag = state.dragging;
+  if (!drag) return;
   const camera = state.cameras.find((item) => item.id === drag.cameraId);
   if (!camera) return;
   if (drag.mode === "heading") {
@@ -199,12 +250,20 @@ function handleDemoPointerMove(event) {
 
 function finishDemoDrag() {
   if (!state.dragging) return;
+  cameraDragTask.flush();
   state.dragging = null;
   document.body.classList.remove("dragging-heading");
   renderCameraList();
 }
 
 export function attachCamerasEvents() {
+  // Slider values are stored at once; the views follow once per frame.
+  let changedSlider = null;
+  const sliderTask = frameTask(() => {
+    const input = changedSlider;
+    changedSlider = null;
+    updateSelectedCameraView(input);
+  });
   for (const input of rangeControls) {
     input.addEventListener("input", () => {
       const camera = getSelectedCamera();
@@ -213,8 +272,10 @@ export function attachCamerasEvents() {
       else if (input === controls.verticalFov) camera.verticalFov = Number(input.value);
       else if (input === controls.pitch) camera.pitch = Number(input.value);
       else camera.heading = Number(input.value);
-      updateSelectedCameraView(input);
+      changedSlider = input;
+      sliderTask.schedule();
     });
+    input.addEventListener("change", () => sliderTask.flush());
   }
   $("cameraList").addEventListener("click", (event) => {
     const button = event.target.closest("[data-camera-id]");

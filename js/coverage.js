@@ -175,8 +175,12 @@ export function computeRoofVisibility(frame, records) {
     let best = 0;
     let bestCamera = null;
     for (const view of views) {
+      // The field-of-view test is cheap; the occluder search (every other stall) is not, so it
+      // only runs when enough roof points are in view to beat the best camera so far.
+      const inView = samples.filter((point) => isInView(view, point));
+      if (inView.length <= best * samples.length) continue;
       const occluders = findOccluders(view, car, vans, index, obstacles);
-      const visible = samples.filter((point) => isRoofPointVisible(view, point, occluders)).length;
+      const visible = inView.filter((point) => !occluders.some((box) => segmentHitsBox(view.pos, point, box))).length;
       const ratio = visible / samples.length;
       if (ratio > best) {
         best = ratio;

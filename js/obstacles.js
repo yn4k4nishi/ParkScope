@@ -1,6 +1,6 @@
 // Obstacles: placing, selecting, moving, resizing and rotating, plus the settings panel.
 
-import { $, escapeHtml, state } from "./state.js";
+import { $, escapeHtml, frameTask, state } from "./state.js";
 import { clamp, toDegrees } from "./math.js";
 import { getObstacleAxes, getObstacleCorners, OBSTACLE_CORNER_SIGNS, OBSTACLE_COLOR, OBSTACLE_DEFAULTS, OBSTACLE_LIMITS } from "./coverage.js";
 import { boxToSource, clientToBox, getMapFrame, getMapViewScale, sourceToBox } from "./map-view.js";
@@ -151,6 +151,12 @@ export function handleObstaclePointerDown(event) {
   return true;
 }
 
+// While dragging, the panel and the coverage follow once per frame.
+const obstacleDragTask = frameTask(() => {
+  updateObstaclePanel();
+  refreshParking();
+});
+
 function handleObstaclePointerMove(event) {
   const drag = state.obstacleDrag;
   if (!drag || event.pointerId !== drag.pointerId || drag.type === "select") return;
@@ -188,8 +194,7 @@ function handleObstaclePointerMove(event) {
       y: drag.opposite.y + uy * halfW * drag.su + vy * halfD * drag.sv
     };
   }
-  updateObstaclePanel();
-  refreshParking();
+  obstacleDragTask.schedule();
 }
 
 function finishObstaclePointer(event) {
