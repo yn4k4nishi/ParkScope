@@ -438,6 +438,10 @@ export function isSampleMapLoaded() {
 export function attachMapViewEvents() {
   $("uploadedMapImage").addEventListener("load", () => {
     delete previewRender.sources.uploadedMapImage;
+    // Setting src restarts the load even for the same image (e.g. a project on the sample map
+    // opened over the sample map). Until it completes, naturalWidth is 0 and there is no map
+    // frame, so stalls drawn meanwhile come out empty: draw the overlays again now.
+    updateCameraOverlayStyles();
     schedulePreviewRender();
   });
   $("aerialViewport").addEventListener("wheel", (event) => {
