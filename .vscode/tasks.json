@@ -1,11 +1,12 @@
 {
-    // Local HTTP server for the app (ES modules do not load from file://).
+    // Local HTTP server for the app (ES modules do not load from file://). tools/serve.py turns
+    // off browser caching so a reload always picks up edited files.
     "version": "2.0.0",
     "tasks": [
         {
             "label": "serve",
             "type": "shell",
-            "command": "python3 -u -m http.server 4173 --bind 127.0.0.1",
+            "command": "python3 -u tools/serve.py 4173",
             "isBackground": true,
             "presentation": { "reveal": "silent", "panel": "dedicated" },
             "problemMatcher": {
