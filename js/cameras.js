@@ -37,6 +37,12 @@ export function renderCameraOverlays() {
   updateCameraOverlayStyles();
 }
 
+// Furthest the pan handle sits past the near edge of the coverage area, and from the camera
+// itself, in screen pixels.
+const HEADING_HANDLE_REACH = 70;
+
+const HEADING_HANDLE_MAX_DISTANCE = 110;
+
 // Keep only the part of a polygon with minimum <= x <= maximum (Sutherland–Hodgman, two edges).
 function clipPolygonX(points, minimum, maximum) {
   let output = points;
@@ -98,7 +104,15 @@ export function updateCameraOverlayStyles() {
       `${(((point.x + halfWidth) / (2 * halfWidth)) * 100).toFixed(3)},${(((far - point.y) / far) * 100).toFixed(3)}`).join(" ");
     for (const polygon of cone.querySelectorAll("polygon")) polygon.setAttribute("points", shape);
     const headingHandle = cone.querySelector(".heading-handle");
-    if (headingHandle) headingHandle.style.top = `${((far - (near + far) / 2) / far) * 100}%`;
+    // Halfway into the coverage area, but kept near the camera on screen: a camera looking
+    // almost at the horizon would put the midpoint off the map, and zooming in would push it
+    // off screen. A high camera whose area starts far away gets the handle before the area,
+    // still on the pan direction. --marker-scale is 1 / zoom, set on the map scene.
+    if (headingHandle) {
+      const middle = (near + far) / 2;
+      const distance = `min(${middle}px, ${near}px + ${HEADING_HANDLE_REACH}px * var(--marker-scale, 1), ${HEADING_HANDLE_MAX_DISTANCE}px * var(--marker-scale, 1))`;
+      headingHandle.style.top = `calc(100% - ${distance})`;
+    }
     cone.style.transform = `rotate(${camera.heading}deg)`;
     overlay.querySelector(".camera-marker").classList.toggle("selected", selected);
   }
