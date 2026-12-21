@@ -4,7 +4,7 @@ import { $, controls, getSelectedCamera, showToast, state } from "./state.js";
 import { updatePreviewFrameGeometry } from "./preview.js";
 import { attachMapViewEvents, loadDefaultMap, resetMapPan, updateImageMapGeometry, updateMapPan } from "./map-view.js";
 import { attachCamerasEvents, renderCameraOverlays, updateCameraOverlayStyles, updateSelectedCameraView } from "./cameras.js";
-import { attachParkingEvents, copySelectedParkingRow, deleteSelectedParkingRow, pasteParkingRow, setParkingDrawMode } from "./parking.js";
+import { attachParkingEvents, copySelectedParkingRow, deleteSelectedParkingRow, pasteParkingRow, setParkingDrawMode, setParkingVisible } from "./parking.js";
 import { attachObstacleEvents, deleteSelectedObstacle, resetObstacles, setObstacleDrawMode } from "./obstacles.js";
 import { attachHistoryEvents, redo, scheduleHistoryRecord, undo } from "./history.js";
 import { attachProjectFileEvents, setProjectName } from "./project-file.js";
@@ -75,6 +75,7 @@ function attachGlobalEvents() {
     state.parkingRows = [];
     state.selectedParkingRowId = null;
     setParkingDrawMode(false);
+    setParkingVisible(true);
     state.focusStall = null;
     resetObstacles();
     state.targetCar = { length: 3.4, width: 1.48, height: 1.28 };

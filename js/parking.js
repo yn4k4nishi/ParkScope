@@ -136,8 +136,25 @@ export function refreshParking() {
 // For pointer drags: redraw (and recompute coverage) at most once per frame.
 export const parkingRefreshTask = frameTask(refreshParking);
 
+// Show or hide the stalls on the map and in the camera view (coverage is computed either way).
+// Hidden rows cannot be clicked, so the selection is dropped: Delete must not remove a row
+// nobody can see.
+export function setParkingVisible(visible) {
+  state.parkingVisible = visible;
+  const button = $("toggleParkingButton");
+  button.classList.toggle("active", visible);
+  button.setAttribute("aria-pressed", String(visible));
+  $("mapScene").classList.toggle("parking-hidden", !visible);
+  if (!visible && state.selectedParkingRowId) {
+    state.selectedParkingRowId = null;
+    renderParkingLayer();
+  }
+  schedulePreviewRender();
+}
+
 export function setParkingDrawMode(active) {
   if (active) setObstacleDrawMode(false);
+  if (active && !state.parkingVisible) setParkingVisible(true);
   state.parkingDrawMode = active;
   const button = $("drawParkingRowButton");
   button.classList.toggle("active", active);
@@ -321,6 +338,7 @@ export function pasteParkingRow() {
     const center = boxToSource(frame, { x: frame.boxWidth / 2, y: frame.boxHeight / 2 });
     start = { x: center.x - vector.x / 2, y: center.y - vector.y / 2 };
   }
+  if (!state.parkingVisible) setParkingVisible(true);
   const row = {
     id: `row-${state.nextParkingRowNumber++}`,
     source: frame.key,
@@ -355,6 +373,7 @@ export function attachParkingEvents() {
   $("aerialViewport").addEventListener("pointerup", finishParkingPointer);
   $("aerialViewport").addEventListener("pointercancel", finishParkingPointer);
   $("drawParkingRowButton").addEventListener("click", () => setParkingDrawMode(!state.parkingDrawMode));
+  $("toggleParkingButton").addEventListener("click", () => setParkingVisible(!state.parkingVisible));
   $("flipParkingRowButton").addEventListener("click", () => {
     const row = getSelectedParkingRow();
     if (!row) return;

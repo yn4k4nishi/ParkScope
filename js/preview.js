@@ -279,7 +279,8 @@ function roofCellsFor(view, box, occluders) {
 
 function drawSceneInPreview(context, camera, width, height, lineWidth) {
   const frame = getMapFrame();
-  if (!frame || (!state.parkingStalls.length && !state.obstacles.length)) return;
+  const stalls = state.parkingVisible ? state.parkingStalls : [];
+  if (!frame || (!stalls.length && !state.obstacles.length)) return;
   const view = getViewCameras(frame).find((item) => item.camera === camera);
   if (!view) return;
   const m = frame.metersPerSourcePixel;
@@ -287,7 +288,7 @@ function drawSceneInPreview(context, camera, width, height, lineWidth) {
   context.lineWidth = lineWidth;
   context.lineJoin = "round";
   // stall outlines on the ground
-  for (const stall of state.parkingStalls) {
+  for (const stall of stalls) {
     const ground = stall.corners.map((corner) => ({ x: corner.x * m, y: corner.y * m, z: 0 }));
     if (!traceWorldPolygon(context, view, ground, width, height)) continue;
     const [fill, stroke] = STALL_PREVIEW_COLORS[stall.status];
@@ -298,7 +299,7 @@ function drawSceneInPreview(context, camera, width, height, lineWidth) {
   }
   // vehicles (the focused stall holds the small car, every other stall a van: worst case) and obstacles
   const focusIndex = getFocusRecordIndex();
-  const bases = state.parkingStalls.map((stall) => getStallBasis(frame, stall.corners));
+  const bases = stalls.map((stall) => getStallBasis(frame, stall.corners));
   const vans = bases.map((basis) => vehicleBox(basis, state.neighborVan));
   const obstacles = getObstacleBoxes(frame);
   const solids = bases.map((basis, index) => ({

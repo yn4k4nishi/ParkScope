@@ -4,7 +4,7 @@ import { $, DEFAULT_MAP, showToast, state } from "./state.js";
 import { OBSTACLE_LIMITS, VEHICLE_LIMITS } from "./coverage.js";
 import { isSampleMapLoaded, loadMapImage, updateImageMapSettings } from "./map-view.js";
 import { renderCameraOverlays, updateSelectedCameraView } from "./cameras.js";
-import { setParkingDrawMode } from "./parking.js";
+import { setParkingDrawMode, setParkingVisible } from "./parking.js";
 import { setObstacleDrawMode } from "./obstacles.js";
 import { captureDocument, history, restoreDocument } from "./history.js";
 import { hideStartScreen, isStartScreenOpen } from "./start-screen.js";
@@ -46,7 +46,7 @@ async function buildProject() {
     name: state.projectName,
     savedAt: new Date().toISOString(),
     map,
-    view: { imageScale: state.imageScale, mapPan: state.mapPan, selectedCameraId: state.selectedCameraId },
+    view: { imageScale: state.imageScale, mapPan: state.mapPan, selectedCameraId: state.selectedCameraId, parkingVisible: state.parkingVisible },
     document: JSON.parse(captureDocument())
   };
 }
@@ -205,6 +205,7 @@ function readProject(text) {
     map,
     view: {
       imageScale: isFiniteNumber(view.imageScale) && view.imageScale > 0 ? view.imageScale : 1,
+      parkingVisible: view.parkingVisible !== false,
       mapPan: isPoint(view.mapPan) ? { x: view.mapPan.x, y: view.mapPan.y } : { x: 0, y: 0 },
       selectedCameraId: typeof view.selectedCameraId === "string" ? view.selectedCameraId : null
     },
@@ -226,6 +227,7 @@ function applyProject(project, fileName) {
     state.selectedCameraId = (selected || state.cameras[0]).id;
     state.imageScale = project.view.imageScale;
     state.mapPan = project.view.mapPan;
+    setParkingVisible(project.view.parkingVisible);
     renderCameraOverlays();
     updateSelectedCameraView();
     updateImageMapSettings();

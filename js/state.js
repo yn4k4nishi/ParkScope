@@ -21,6 +21,8 @@ export const state = {
   parkingDrawMode: false,
   parkingDrag: null,
   parkingStalls: [],
+  // View setting: stalls (and the vehicles in the camera view) can be hidden; coverage is still computed.
+  parkingVisible: true,
   parkingClipboard: null,
   lastMapPointer: null,
   stallWidth: 2.5,
