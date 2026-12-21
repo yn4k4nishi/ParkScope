@@ -32,6 +32,8 @@ export function renderParkingLayer() {
   state.parkingStalls = [];
   if (!frame) {
     svg.innerHTML = "";
+    $("stallAlertLayer").innerHTML = "";
+    $("parkingDecorLayer").innerHTML = "";
     updateParkingSummary([]);
     return;
   }
@@ -53,8 +55,11 @@ export function renderParkingLayer() {
     if (!outline) continue;
     markup += `<polygon class="row-hit" data-row-id="${row.id}" points="${polygonPoints(frame, outline)}" />`;
   }
+  // Selection, focus and the draft row go in a layer above the pulsing highlight, so it never
+  // hides them.
+  let decor = "";
   if (focusIndex >= 0) {
-    markup += `<polygon class="stall-target" points="${polygonPoints(frame, stallRecords[focusIndex].corners)}" />`;
+    decor += `<polygon class="stall-target" points="${polygonPoints(frame, stallRecords[focusIndex].corners)}" />`;
   }
   const selected = getSelectedParkingRow();
   if (selected && selected.source === frame.key) {
@@ -62,19 +67,24 @@ export function renderParkingLayer() {
     if (outline) {
       const start = sourceToBox(frame, selected.start);
       const end = sourceToBox(frame, selected.end);
-      markup += `<polygon class="row-outline" points="${polygonPoints(frame, outline)}" />`;
-      markup += `<line class="row-front" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}" />`;
+      decor += `<polygon class="row-outline" points="${polygonPoints(frame, outline)}" />`;
+      decor += `<line class="row-front" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}" />`;
       const handleRadius = 6 / getMapViewScale();
-      markup += `<circle class="row-handle" data-row-handle="start" data-row-id="${selected.id}" cx="${start.x}" cy="${start.y}" r="${handleRadius}" />`;
-      markup += `<circle class="row-handle" data-row-handle="end" data-row-id="${selected.id}" cx="${end.x}" cy="${end.y}" r="${handleRadius}" />`;
+      decor += `<circle class="row-handle" data-row-handle="start" data-row-id="${selected.id}" cx="${start.x}" cy="${start.y}" r="${handleRadius}" />`;
+      decor += `<circle class="row-handle" data-row-handle="end" data-row-id="${selected.id}" cx="${end.x}" cy="${end.y}" r="${handleRadius}" />`;
     }
   }
   const drag = state.parkingDrag;
   if (drag?.type === "draw") {
     const outline = getRowOutline({ start: drag.start, end: drag.end, side: 1, width: state.stallWidth, depth: state.stallDepth }, frame);
-    if (outline) markup += `<polygon class="row-draft" points="${polygonPoints(frame, outline)}" />`;
+    if (outline) decor += `<polygon class="row-draft" points="${polygonPoints(frame, outline)}" />`;
   }
   svg.innerHTML = markup;
+  $("parkingDecorLayer").innerHTML = decor;
+  // Stalls that fail the check (不足 / 映らない) again, in a layer of their own that pulses.
+  $("stallAlertLayer").innerHTML = stallRecords
+    .filter((record) => record.status !== "full")
+    .map((record) => `<polygon class="stall-alert ${record.status}" points="${polygonPoints(frame, record.corners)}" />`).join("");
   updateParkingSummary(statuses);
 }
 
