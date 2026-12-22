@@ -478,6 +478,10 @@ export function attachMapViewEvents() {
     controls.imageRotation.value = state.imageRotation;
     updateImageMapSettings();
   });
+  // A selection that reaches the map (Ctrl+A, a triple click elsewhere) makes the browser drag
+  // the map image instead of panning: it cancels the pointer and the map stops moving.
+  $("aerialViewport").addEventListener("dragstart", (event) => event.preventDefault());
+  $("aerialViewport").addEventListener("selectstart", (event) => event.preventDefault());
   $("aerialViewport").addEventListener("pointerdown", handleMapPanStart);
   $("aerialViewport").addEventListener("pointermove", handleMapPanMove);
   $("aerialViewport").addEventListener("pointerup", finishMapPan);

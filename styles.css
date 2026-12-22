@@ -193,6 +193,9 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .map-label i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .map-label .viewfinder-icon { width: auto; height: auto; background: none; color: var(--accent); font-style: normal; font-size: 15px; line-height: 9px; }
 .map-viewport { position: relative; height: clamp(330px, 45vh, 500px); overflow: hidden; background: #273938; }
+/* Dragging on the map pans it. Text selection inside it, or the browser's own drag of the map
+   image, would take the drag over (the pointer is cancelled and the map stops moving). */
+#aerialViewport { user-select: none; -webkit-user-select: none; }
 #previewMap { inset: auto; }
 .map-scene { position: absolute; z-index: 2; inset: 0; transform-origin: center; transform: translate(var(--map-pan-x, 0px), var(--map-pan-y, 0px)) scale(var(--map-scale, 1)); }
 .map-scene[hidden], .uploaded-map-layer[hidden] { display: none; }
@@ -201,7 +204,7 @@ input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accen
 .map-viewport.pannable.panning { cursor: grabbing; }
 .map-scene.calibrating { cursor: crosshair; }
 .uploaded-map-layer { position: absolute; z-index: 1; inset: 0; }
-.uploaded-map-layer img { position: absolute; top: 50%; left: 50%; width: var(--image-width, 100%); height: var(--image-height, 100%); transform: translate(-50%,-50%); object-fit: fill; user-select: none; pointer-events: none; }
+.uploaded-map-layer img { position: absolute; top: 50%; left: 50%; width: var(--image-width, 100%); height: var(--image-height, 100%); transform: translate(-50%,-50%); object-fit: fill; user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .preview-image-map { position: absolute; z-index: 0; inset: 0; overflow: hidden; background: #273938; }
 .preview-image-map[hidden] { display: none; }
 .preview-image-frame { position: absolute; overflow: hidden; background: #273938; }
