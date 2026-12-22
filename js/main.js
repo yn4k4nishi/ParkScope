@@ -6,6 +6,7 @@ import { attachMapViewEvents, loadDefaultMap, resetMapPan, updateImageMapGeometr
 import { attachCamerasEvents, renderCameraOverlays, updateCameraOverlayStyles, updateSelectedCameraView } from "./cameras.js";
 import { attachParkingEvents, copySelectedParkingRow, deleteSelectedParkingRow, pasteParkingRow, setParkingDrawMode, setParkingVisible } from "./parking.js";
 import { attachObstacleEvents, deleteSelectedObstacle, resetObstacles, setObstacleDrawMode } from "./obstacles.js";
+import { attachMapExportEvents } from "./map-export.js";
 import { attachHistoryEvents, redo, scheduleHistoryRecord, undo } from "./history.js";
 import { attachProjectFileEvents, setProjectName } from "./project-file.js";
 import { attachStartScreenEvents, isStartScreenOpen } from "./start-screen.js";
@@ -111,6 +112,7 @@ function attachEvents() {
   attachCamerasEvents();
   attachParkingEvents();
   attachObstacleEvents();
+  attachMapExportEvents();
   attachGlobalEvents();
 }
 

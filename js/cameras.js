@@ -65,7 +65,7 @@ function clipPolygonX(points, minimum, maximum) {
 // horizontal camera sees hundreds of metres, which made each cone element tens of thousands of
 // pixels wide; Chrome could then run out of GPU memory and flash the screen black. Nothing past
 // `reach` lies on the map, so the outline is cut there and the element is at most 2·reach wide.
-function getConeShape(camera, pixelsPerMeter, reach) {
+export function getConeShape(camera, pixelsPerMeter, reach) {
   const { nearDistance, farDistance, nearWidth, farWidth } = getMetrics(camera);
   const near = nearDistance * pixelsPerMeter;
   const span = Math.max(1e-6, farDistance - nearDistance);
