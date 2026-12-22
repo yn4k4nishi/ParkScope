@@ -166,22 +166,22 @@
                 <input id="cameraNameInput" type="text" maxlength="24" spellcheck="false" autocomplete="off" placeholder="例: 入口カメラ" />
               </div>
               <div class="slider-control">
-                <div class="slider-heading"><label for="heightInput">設置高さ</label><output id="heightOutput">6.0 <small>m</small></output></div>
+                <div class="slider-heading"><label for="heightInput">設置高さ</label><span class="slider-value"><input class="slider-number" id="heightNumber" type="number" min="2" max="15" step="0.1" value="6.0" aria-label="設置高さ（m）" /><small>m</small></span></div>
                 <input id="heightInput" type="range" min="2" max="15" step="0.5" value="6" />
                 <div class="range-labels"><span>2 m</span><span>15 m</span></div>
               </div>
               <div class="slider-control">
-                <div class="slider-heading"><label for="horizontalFovInput">水平画角</label><output id="horizontalFovOutput">90 <small>°</small></output></div>
+                <div class="slider-heading"><label for="horizontalFovInput">水平画角</label><span class="slider-value"><input class="slider-number" id="horizontalFovNumber" type="number" min="10" max="170" step="1" value="90" aria-label="水平画角（°）" /><small>°</small></span></div>
                 <input id="horizontalFovInput" type="range" min="10" max="170" step="1" value="90" />
                 <div class="range-labels"><span>10°</span><span>170°</span></div>
               </div>
               <div class="slider-control">
-                <div class="slider-heading"><label for="verticalFovInput">垂直画角</label><output id="verticalFovOutput">60 <small>°</small></output></div>
+                <div class="slider-heading"><label for="verticalFovInput">垂直画角</label><span class="slider-value"><input class="slider-number" id="verticalFovNumber" type="number" min="10" max="120" step="1" value="60" aria-label="垂直画角（°）" /><small>°</small></span></div>
                 <input id="verticalFovInput" type="range" min="10" max="120" step="1" value="60" />
                 <div class="range-labels"><span id="verticalFovMinLabel">10°</span><span id="verticalFovMaxLabel">120°</span></div>
               </div>
               <div class="slider-control direction-control">
-                <div class="slider-heading"><label for="headingInput">パン角</label><output id="headingOutput">180 <small>°</small></output></div>
+                <div class="slider-heading"><label for="headingInput">パン角</label><span class="slider-value"><input class="slider-number" id="headingNumber" type="number" min="-1" max="360" step="1" value="180" aria-label="パン角（°）" /><small>°</small></span></div>
                 <div class="direction-row">
                   <div class="compass" id="compass"><span class="compass-n">N</span><span class="compass-needle"></span><span class="compass-center"></span></div>
                   <input id="headingInput" type="range" min="0" max="359" step="1" value="180" />
@@ -189,7 +189,7 @@
                 <div class="range-labels"><span>北</span><span>東</span><span>南</span><span>西</span></div>
               </div>
               <div class="slider-control">
-                <div class="slider-heading"><label for="pitchInput">チルト角</label><output id="pitchOutput">45 <small>°</small></output></div>
+                <div class="slider-heading"><label for="pitchInput">チルト角</label><span class="slider-value"><input class="slider-number" id="pitchNumber" type="number" min="20" max="75" step="1" value="45" aria-label="チルト角（°）" /><small>°</small></span></div>
                 <input id="pitchInput" type="range" min="20" max="75" step="1" value="45" />
                 <div class="range-labels"><span id="pitchMinLabel">水平から下向き 20°</span><span id="pitchMaxLabel">75°</span></div>
               </div>

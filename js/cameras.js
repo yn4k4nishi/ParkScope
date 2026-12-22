@@ -119,6 +119,37 @@ export function updateCameraOverlayStyles() {
   renderParkingLayer();
 }
 
+// Number fields next to the sliders. A typed value applies on Enter or when the field loses
+// focus (the "change" event), not on every keystroke: "1" on the way to "15" would briefly
+// clamp the other angle. Arrow keys fire "change" at once, so they apply as they step.
+const NUMBER_FIELDS = [
+  { key: "height", id: "heightNumber", control: controls.height, digits: 1 },
+  { key: "horizontalFov", id: "horizontalFovNumber", control: controls.horizontalFov, digits: 0 },
+  { key: "verticalFov", id: "verticalFovNumber", control: controls.verticalFov, digits: 0 },
+  { key: "heading", id: "headingNumber", control: controls.heading, digits: 0, wrap: true },
+  { key: "pitch", id: "pitchNumber", control: controls.pitch, digits: 0 }
+];
+
+function formatField(field, camera) {
+  return camera[field.key].toFixed(field.digits);
+}
+
+function commitNumberField(field) {
+  const input = $(field.id);
+  const camera = getSelectedCamera();
+  const typed = Number(input.value);
+  if (input.value.trim() !== "" && Number.isFinite(typed)) {
+    const factor = 10 ** field.digits;
+    let value = Math.round(typed * factor) / factor;
+    // pan wraps around (370 → 10, -10 → 350); the others stay within their slider's range
+    value = field.wrap ? ((value % 360) + 360) % 360 : clamp(value, Number(field.control.min), Number(field.control.max));
+    camera[field.key] = value;
+    updateSelectedCameraView(field.control);
+  }
+  // show the value actually applied (clamped, rounded, or the old one for an empty field)
+  input.value = formatField(field, getSelectedCamera());
+}
+
 export function updateSelectedCameraView(changedControl) {
   const camera = getSelectedCamera();
   constrainCameraAngles(camera, changedControl);
@@ -130,11 +161,14 @@ export function updateSelectedCameraView(changedControl) {
   controls.verticalFov.value = camera.verticalFov;
   controls.pitch.value = camera.pitch;
   controls.heading.value = camera.heading;
-  $("heightOutput").innerHTML = `${camera.height.toFixed(1)} <small>m</small>`;
-  $("horizontalFovOutput").innerHTML = `${camera.horizontalFov} <small>°</small>`;
-  $("verticalFovOutput").innerHTML = `${camera.verticalFov} <small>°</small>`;
-  $("pitchOutput").innerHTML = `${camera.pitch} <small>°</small>`;
-  $("headingOutput").innerHTML = `${camera.heading} <small>°</small>`;
+  for (const field of NUMBER_FIELDS) {
+    const input = $(field.id);
+    // the vertical FOV and tilt limits move with each other
+    input.min = field.wrap ? "-1" : field.control.min;
+    input.max = field.wrap ? "360" : field.control.max;
+    // leave the field being typed into alone
+    if (input !== document.activeElement) input.value = formatField(field, camera);
+  }
   $("previewFov").textContent = `H ${camera.horizontalFov}° / V ${camera.verticalFov}°`;
   $("previewHeight").textContent = `${camera.height.toFixed(1)} m`;
   $("previewPitch").textContent = `${camera.pitch}°`;
@@ -315,6 +349,17 @@ export function attachCamerasEvents() {
   $("cameraNameInput").addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === "Escape") $("cameraNameInput").blur();
   });
+  for (const field of NUMBER_FIELDS) {
+    const input = $(field.id);
+    input.addEventListener("change", () => commitNumberField(field));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        input.value = formatField(field, getSelectedCamera());
+        input.blur();
+      }
+    });
+    input.addEventListener("blur", () => { input.value = formatField(field, getSelectedCamera()); });
+  }
   $("addCameraButton").addEventListener("click", addCamera);
   $("deleteCameraButton").addEventListener("click", deleteSelectedCamera);
   $("cameraOverlays").addEventListener("pointerdown", handleDemoPointerDown);

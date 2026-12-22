@@ -113,6 +113,13 @@ h1 { margin: 11px 0 5px; font-size: 18px; font-weight: 600; letter-spacing: .01e
 .slider-heading label { color: #c7d0cd; font-size: 11px; }
 .slider-heading output { color: var(--accent); font-family: var(--mono); font-size: 13px; }
 .slider-heading output small { color: #8fa092; font-size: 10px; }
+/* Number field next to a camera slider: a faint frame shows it can be typed into. */
+.slider-value { display: flex; align-items: baseline; gap: 3px; }
+.slider-value small { color: #8fa092; font-size: 10px; }
+.slider-number { width: 52px; height: 22px; padding: 0 4px; border: 1px solid #2c3a3c; border-radius: 4px; outline: none; background: transparent; color: var(--accent); font: 13px var(--mono); text-align: right; -moz-appearance: textfield; }
+.slider-number::-webkit-inner-spin-button, .slider-number::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.slider-number:hover { border-color: #4a5c5d; }
+.slider-number:focus { border-color: #91b552; background: #10191c; }
 input[type="range"] { display: block; width: 100%; height: 4px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .range-labels { display: flex; justify-content: space-between; margin-top: 6px; color: #647476; font-family: var(--mono); font-size: 8px; }
 .direction-control { margin-top: 17px; }
