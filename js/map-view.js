@@ -469,7 +469,6 @@ export function attachMapViewEvents() {
     loadMapImageFile(file);
     event.target.value = "";
   });
-  $("loadSampleImageButton").addEventListener("click", loadDefaultMap);
   $("loadDefaultMapButton").addEventListener("click", loadDefaultMap);
   $("resetImageView").addEventListener("click", () => {
     state.imageScale = 1;
