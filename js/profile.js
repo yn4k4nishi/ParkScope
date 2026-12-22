@@ -11,20 +11,29 @@ function niceTickStep(maximum, targetCount = 4) {
   return multiplier * magnitude;
 }
 
+// Ground distance shown for low cameras (m), and the tallest the plot area gets (px).
+const BASE_DISTANCE = 20;
+
+const MAX_PLOT_HEIGHT = 280;
+
 export function updateCameraProfile(camera) {
   const height = camera.height;
   const tilt = toRadians(camera.pitch);
   const halfVerticalFov = toRadians(camera.verticalFov / 2);
   const upperAngle = tilt - halfVerticalFov;
   const lowerAngle = tilt + halfVerticalFov;
-  const maxDistance = 20;
-  const upperHeight = upperAngle < 0
-    ? height + Math.tan(-upperAngle) * maxDistance
-    : height;
-  const heightRange = Math.max(height * 1.25, upperHeight * 1.1);
   const plot = { left: 48, right: 346, top: 20 };
   const plotWidth = plot.right - plot.left;
-  const scale = plotWidth / maxDistance;
+  const heightRangeFor = (distance) => {
+    const upperHeight = upperAngle < 0 ? height + Math.tan(-upperAngle) * distance : height;
+    return Math.max(height * 1.25, upperHeight * 1.1);
+  };
+  // Both axes share one scale. The chart shows 20 m of ground and grows taller with the camera,
+  // up to MAX_PLOT_HEIGHT (a 15 m camera); higher cameras widen the ground range instead, so a
+  // 50 m camera does not make the chart several screens tall.
+  const scale = Math.min(plotWidth / BASE_DISTANCE, MAX_PLOT_HEIGHT / heightRangeFor(BASE_DISTANCE));
+  const maxDistance = plotWidth / scale;
+  const heightRange = heightRangeFor(maxDistance);
   const plotHeight = Math.max(146, heightRange * scale);
   plot.bottom = plot.top + plotHeight;
   const maxHeight = plotHeight / scale;
